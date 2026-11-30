@@ -90,7 +90,9 @@ If you later deploy the frontend to Vercel, the backend also needs a public HTTP
 
 ## Deploy to the cloud
 
-See [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md) for the full guide: MongoDB Atlas, Twilio Verify for real OTP SMS, backend + ML on Render using `render.yaml`, and the frontend on Vercel with `EXPO_PUBLIC_API_URL`.
+Recommended: deploy the backend and ML service to **Google Cloud Run in your Firebase/GCP project** using [scripts/deploy-cloud-run.ps1](scripts/deploy-cloud-run.ps1) and follow [docs/CLOUD-RUN-DEPLOYMENT.md](docs/CLOUD-RUN-DEPLOYMENT.md). It covers MongoDB Atlas, Twilio Verify, Secret Manager, and the Vercel frontend with `EXPO_PUBLIC_API_URL`.
+
+Alternative: [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md) deploys the same services to Render using `render.yaml`.
 
 ## Training the disease model
 
