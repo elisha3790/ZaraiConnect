@@ -109,8 +109,8 @@ router.post('/bids/:id/accept', requireAuth, requireRole('farmer'), async (req, 
   await notify(bid.buyer, 'bid_accepted', {
     title: { en: 'Your bid was accepted!', ur: 'آپ کی بولی قبول ہو گئی!' },
     body: {
-      en: `Pay PKR ${order.amount} into escrow to confirm ${bid.quantity} maund ${c.en}. Farmer: ${req.user.name}, ${req.user.phone}.`,
-      ur: `${bid.quantity} من ${c.ur} کی تصدیق کے لیے ${order.amount} روپے ایسکرو میں جمع کرائیں۔ کسان: ${req.user.name}، ${req.user.phone}۔`,
+      en: `Pay PKR ${order.amount} into escrow to confirm ${bid.quantity} maund ${c.en}. Farmer: ${req.user.name}, ${req.user.phone || req.user.email}.`,
+      ur: `${bid.quantity} من ${c.ur} کی تصدیق کے لیے ${order.amount} روپے ایسکرو میں جمع کرائیں۔ کسان: ${req.user.name}، ${req.user.phone || req.user.email}۔`,
     },
     data: { orderId: String(order._id), listingId: String(listing._id) },
   });
@@ -123,7 +123,11 @@ router.post('/bids/:id/accept', requireAuth, requireRole('farmer'), async (req, 
     });
   }
   emitToListing(listing._id, 'listing:updated', { id: String(listing._id), status: 'sold' });
-  res.json({ bid: serializeBid(bid, req.user), order, buyerContact: { name: buyer?.name, phone: buyer?.phone } });
+  res.json({
+    bid: serializeBid(bid, req.user),
+    order,
+    buyerContact: { name: buyer?.name, username: buyer?.username, email: buyer?.email, phone: buyer?.phone },
+  });
 });
 
 router.post('/bids/:id/reject', requireAuth, requireRole('farmer'), async (req, res) => {

@@ -26,7 +26,8 @@ class PriceModel:
         if not self.ready:
             return {"loaded": False}
         b = self.bundle
-        return {"loaded": True, "model": b["model_name"], "trained_on": b["trained_on"], "metrics": b["metrics"], "data_source": b["data_source"]}
+        return {"loaded": True, "model": b["model_name"], "trained_on": b["trained_on"], "metrics": b["metrics"],
+                "data_source": b["data_source"], "split": b.get("split")}
 
     def predict(self, crop: str, grade: str, quantity: float, district: str, month: int, year: int | None = None) -> dict:
         b = self.bundle
@@ -34,7 +35,14 @@ class PriceModel:
         # Trees cannot extrapolate past the last training year, so clamp and say so via `year_used`.
         year_used = min(year, b["max_year"])
         row = pd.DataFrame([{"crop": crop, "district": district, "grade": grade, "quantity": quantity, "month": month, "year": year_used}])
-        X, _ = build_features(row, b["categories"])
+        try:
+            X, _ = build_features(row, b["categories"])
+        except ValueError as exc:
+            crops = ", ".join(b["categories"]["crop"])
+            districts = ", ".join(b["categories"]["district"])
+            raise ValueError(
+                f"{exc}. Real AMIS data covers: {crops}. Markets: {districts}."
+            ) from exc
         X = X.reindex(columns=b["feature_columns"], fill_value=0.0)
         log_pred = float(b["model"].predict(X)[0])
         predicted = float(np.expm1(log_pred))

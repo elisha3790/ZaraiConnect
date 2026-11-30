@@ -59,7 +59,7 @@ export default function OrderDetail() {
   useRealtime('order:updated', (p) => p.id === id && reload());
 
   const [method, setMethod] = useState('jazzcash');
-  const [account, setAccount] = useState(user?.phone || '');
+  const [account, setAccount] = useState(user?.phone || user?.email || '');
   const [note, setNote] = useState('');
   const [photos, setPhotos] = useState([]);
   const [reason, setReason] = useState('quantity_short');
@@ -136,8 +136,13 @@ export default function OrderDetail() {
         <Card>
           <Txt muted size={13}>{t('contact')} ({role === 'farmer' ? t('buyer') : t('farmer')})</Txt>
           <Row between style={{ gap: 8, marginTop: 4 }}>
-            <Txt weight="bold" size={18} style={{ flex: 1 }} numberOfLines={1}>{other.name}</Txt>
-            <Button small icon="phone-outline" title={other.phone} variant="secondary" onPress={() => Linking.openURL(`tel:${other.phone}`)} />
+            <View style={{ flex: 1 }}>
+              <Txt weight="bold" size={18} numberOfLines={1}>{other.name}</Txt>
+              <Txt size={13} muted numberOfLines={1}>{other.email || `@${other.username}`}</Txt>
+            </View>
+            {other.phone ? (
+              <Button small icon="phone-outline" title={other.phone} variant="secondary" onPress={() => Linking.openURL(`tel:${other.phone}`)} />
+            ) : null}
           </Row>
         </Card>
       ) : null}

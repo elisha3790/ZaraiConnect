@@ -1,21 +1,23 @@
 {
-  "selected": "XGBoost",
+  "selected": "RandomForest",
   "results": [
     {
       "model": "RandomForest",
-      "mae_pkr": 399.5547283294767,
-      "mape_percent": 7.535473792212753,
-      "r2": 0.975166179704156
+      "mae_pkr": 268.02745171274296,
+      "mape_percent": 9.666919979586169,
+      "r2": 0.9003015923183074
     },
     {
       "model": "XGBoost",
-      "mae_pkr": 382.66448974609375,
-      "mape_percent": 7.1803174912929535,
-      "r2": 0.9775739908218384
+      "mae_pkr": 281.8561968718093,
+      "mape_percent": 10.065007208192577,
+      "r2": 0.8995899617197407
     }
   ],
-  "test_months": 12,
-  "data_source": "synthetic",
-  "train_rows": 118080,
-  "test_rows": 13120
+  "split": "random",
+  "data_source": "real",
+  "test_months": null,
+  "test_size": 0.15,
+  "train_rows": 73792,
+  "test_rows": 13023
 }

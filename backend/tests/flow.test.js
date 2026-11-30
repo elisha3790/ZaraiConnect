@@ -9,10 +9,27 @@ const escrow = require('../src/services/escrow');
 
 let app;
 
-async function login(phone, reg) {
-  const r1 = await request(app).post('/api/auth/otp/request').send({ phone }).expect(200);
-  const r2 = await request(app).post('/api/auth/otp/verify').send({ phone, code: r1.body.devCode, ...reg }).expect(200);
-  return { token: r2.body.token, user: r2.body.user };
+const PASSWORD = 'TestPass123';
+
+async function register(email, username, reg = {}) {
+  const body = {
+    email,
+    username,
+    password: PASSWORD,
+    name: reg.name || 'Test User',
+    role: reg.role || 'buyer',
+    district: reg.district || 'lahore',
+    ...(reg.phone ? { phone: reg.phone } : {}),
+    ...(reg.lat !== undefined ? { lat: reg.lat } : {}),
+    ...(reg.lng !== undefined ? { lng: reg.lng } : {}),
+  };
+  const r = await request(app).post('/api/auth/register').send(body).expect(201);
+  return { token: r.body.token, user: r.body.user };
+}
+
+async function signIn(identifier, password = PASSWORD) {
+  const r = await request(app).post('/api/auth/login').send({ identifier, password }).expect(200);
+  return { token: r.body.token, user: r.body.user };
 }
 
 const auth = (t) => ({ Authorization: `Bearer ${t}` });
@@ -24,35 +41,55 @@ before(async () => {
 after(() => db.disconnect());
 
 describe('auth', () => {
-  test('registers with OTP + CNIC, then logs in again without registration fields', async () => {
-    const reg = { name: 'Test Farmer', cnic: '37101-1234567-1', role: 'farmer', district: 'attock' };
-    const first = await login('0300 1234567', reg);
+  test('registers with email + username + password, then logs in with either identifier', async () => {
+    const first = await register('farmer1@example.com', 'farmer_one', {
+      name: 'Test Farmer', role: 'farmer', district: 'attock', phone: '0300 1234567',
+    });
     expect(first.user.role).toBe('farmer');
-    expect(first.user.cnicMasked).toBe('37101-*******-1');
+    expect(first.user.username).toBe('farmer_one');
+    expect(first.user.email).toBe('farmer1@example.com');
+    expect(first.user.phone).toBe('03001234567');
+    expect(first.user.passwordHash).toBeUndefined(); // never leaked to clients
 
-    const again = await login('+923001234567');
-    expect(again.user.id).toBe(first.user.id);
+    const byEmail = await signIn('FARMER1@EXAMPLE.COM');
+    const byUsername = await signIn('farmer_one');
+    expect(byEmail.user.id).toBe(first.user.id);
+    expect(byUsername.user.id).toBe(first.user.id);
   });
 
-  test('rejects an invalid CNIC without consuming the OTP', async () => {
-    const r1 = await request(app).post('/api/auth/otp/request').send({ phone: '03007654321' }).expect(200);
-    const bad = await request(app)
-      .post('/api/auth/otp/verify')
-      .send({ phone: '03007654321', code: r1.body.devCode, name: 'X Y', cnic: '123', role: 'buyer', district: 'lahore' })
-      .expect(400);
-    expect(bad.body.details[0].field).toBe('cnic');
+  test('rejects a wrong password and does not leak which identifier exists', async () => {
+    const missing = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: 'nobody@example.com', password: PASSWORD });
+    const wrong = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: 'farmer1@example.com', password: 'not-the-password' });
+    expect(missing.status).toBe(401);
+    expect(wrong.status).toBe(401);
+    expect(missing.body.error).toBe(wrong.body.error);
+  });
+
+  test('rejects duplicate email / username and invalid email', async () => {
     await request(app)
-      .post('/api/auth/otp/verify')
-      .send({ phone: '03007654321', code: r1.body.devCode, name: 'X Y', cnic: '3520112345671', role: 'buyer', district: 'lahore' })
-      .expect(200);
+      .post('/api/auth/register')
+      .send({ email: 'farmer1@example.com', username: 'someone_else', password: PASSWORD, name: 'X Y', role: 'buyer', district: 'lahore' })
+      .expect(409);
+    await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'someone@example.com', username: 'farmer_one', password: PASSWORD, name: 'X Y', role: 'buyer', district: 'lahore' })
+      .expect(409);
+    const bad = await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'not-an-email', username: 'new_user', password: PASSWORD, name: 'X Y', role: 'buyer', district: 'lahore' })
+      .expect(400);
+    expect(bad.body.details[0].field).toBe('email');
   });
 
-  test('rejects a wrong code', async () => {
-    await request(app).post('/api/auth/otp/request').send({ phone: '03001112223' }).expect(200);
-    const r = await request(app)
-      .post('/api/auth/otp/verify')
-      .send({ phone: '03001112223', code: '000000', name: 'Some One', cnic: '3520199999991', role: 'buyer', district: 'lahore' });
-    expect([400]).toContain(r.status);
+  test('phone is optional and not part of login', async () => {
+    const u = await register('nophone@example.com', 'no_phone_user', { name: 'No Phone', role: 'buyer', district: 'lahore' });
+    expect(u.user.phone).toBeNull();
+    const again = await signIn('nophone@example.com');
+    expect(again.user.id).toBe(u.user.id);
   });
 });
 
@@ -60,9 +97,9 @@ describe('marketplace + bidding + escrow', () => {
   let farmer, buyer, buyer2, listingId;
 
   before(async () => {
-    farmer = await login('03110000001', { name: 'Farmer One', cnic: '3710100000011', role: 'farmer', district: 'attock' });
-    buyer = await login('03110000002', { name: 'Buyer One', cnic: '3740100000022', role: 'buyer', district: 'rawalpindi' });
-    buyer2 = await login('03110000003', { name: 'Buyer Two', cnic: '3520100000033', role: 'buyer', district: 'lahore' });
+    farmer = await register('farmer.market@example.com', 'farmer_market', { name: 'Farmer One', role: 'farmer', district: 'attock', phone: '03110000001' });
+    buyer = await register('buyer.market@example.com', 'buyer_market', { name: 'Buyer One', role: 'buyer', district: 'rawalpindi', phone: '03110000002' });
+    buyer2 = await register('buyer2.market@example.com', 'buyer2_market', { name: 'Buyer Two', role: 'buyer', district: 'lahore', phone: '03110000003' });
   });
 
   test('farmer creates a listing; buyers cannot', async () => {
@@ -117,6 +154,7 @@ describe('marketplace + bidding + escrow', () => {
     const acc = await request(app).post(`/api/bids/${top.id}/accept`).set(auth(farmer.token)).expect(200);
     expect(acc.body.order.amount).toBe(385000);
     expect(acc.body.buyerContact.phone).toBe('03110000002');
+    expect(acc.body.buyerContact.email).toBe('buyer.market@example.com');
 
     const other = bids.body.items[1];
     await request(app).post(`/api/bids/${other.id}/accept`).set(auth(farmer.token)).expect(409);
@@ -162,8 +200,8 @@ describe('escrow sweep + dispute flow', () => {
   }
 
   before(async () => {
-    farmer = await login('03120000001', { name: 'Farmer Two', cnic: '3630100000011', role: 'farmer', district: 'multan' });
-    buyer = await login('03120000002', { name: 'Buyer Three', cnic: '3520100000044', role: 'buyer', district: 'lahore' });
+    farmer = await register('farmer.escrow@example.com', 'farmer_escrow', { name: 'Farmer Two', role: 'farmer', district: 'multan', phone: '03120000001' });
+    buyer = await register('buyer.escrow@example.com', 'buyer_escrow', { name: 'Buyer Three', role: 'buyer', district: 'lahore', phone: '03120000002' });
   });
 
   test('auto-releases after the inspection window with no dispute', async () => {

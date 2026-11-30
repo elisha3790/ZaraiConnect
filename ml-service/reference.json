@@ -213,7 +213,9 @@
    "en": "Bahawalpur",
    "ur": "بہاولپور",
    "province": "Punjab",
-   "aliases": []
+   "aliases": [
+    "BahawalPur"
+   ]
   },
   {
    "id": "sahiwal",
@@ -248,7 +250,9 @@
    "en": "Rahim Yar Khan",
    "ur": "رحیم یار خان",
    "province": "Punjab",
-   "aliases": []
+   "aliases": [
+    "RahimYarKhan"
+   ]
   },
   {
    "id": "sheikhupura",
@@ -261,6 +265,68 @@
    "id": "kasur",
    "en": "Kasur",
    "ur": "قصور",
+   "province": "Punjab",
+   "aliases": []
+  },
+  {
+   "id": "bahawalnagar",
+   "en": "Bahawalnagar",
+   "ur": "بہاولنگر",
+   "province": "Punjab",
+   "aliases": []
+  },
+  {
+   "id": "dera_ghazi_khan",
+   "en": "Dera Ghazi Khan",
+   "ur": "ڈیرہ غازی خان",
+   "province": "Punjab",
+   "aliases": [
+    "DGKHAN"
+   ]
+  },
+  {
+   "id": "jhang",
+   "en": "Jhang",
+   "ur": "جھنگ",
+   "province": "Punjab",
+   "aliases": []
+  },
+  {
+   "id": "khanewal",
+   "en": "Khanewal",
+   "ur": "خانیوال",
+   "province": "Punjab",
+   "aliases": []
+  },
+  {
+   "id": "muzaffargarh",
+   "en": "Muzaffargarh",
+   "ur": "مظفرگڑھ",
+   "province": "Punjab",
+   "aliases": [
+    "MuzafarGhar"
+   ]
+  },
+  {
+   "id": "sialkot",
+   "en": "Sialkot",
+   "ur": "سیالکوٹ",
+   "province": "Punjab",
+   "aliases": []
+  },
+  {
+   "id": "toba_tek_singh",
+   "en": "Toba Tek Singh",
+   "ur": "ٹوبہ ٹیک سنگھ",
+   "province": "Punjab",
+   "aliases": [
+    "TTSingh"
+   ]
+  },
+  {
+   "id": "vehari",
+   "en": "Vehari",
+   "ur": "وہاڑی",
    "province": "Punjab",
    "aliases": []
   },

@@ -43,7 +43,7 @@ router.get('/users', async (req, res) => {
   if (q.role) filter.role = q.role;
   if (q.search) {
     const rx = new RegExp(q.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ name: rx }, { phone: rx }];
+    filter.$or = [{ name: rx }, { username: rx }, { email: rx }, { phone: rx }];
   }
   const users = await User.find(filter).sort({ createdAt: -1 }).limit(200);
   res.json({ items: users.map((u) => u.toPublic()) });
@@ -62,15 +62,15 @@ router.patch('/users/:id', async (req, res) => {
 
 router.get('/listings', async (req, res) => {
   const { status } = validate(z.object({ status: z.enum(['active', 'sold', 'closed']).optional() }), req.query);
-  const items = await Listing.find(status ? { status } : {}).sort({ createdAt: -1 }).limit(200).populate('farmer', 'name phone district');
+  const items = await Listing.find(status ? { status } : {}).sort({ createdAt: -1 }).limit(200).populate('farmer', 'name username email phone district');
   res.json({ items: items.map((l) => serializeListing(l, req.user)) });
 });
 
 router.get('/orders', async (req, res) => {
   const { status } = validate(z.object({ status: z.string().optional() }), req.query);
   const items = await Order.find(status ? { status } : {}).sort({ updatedAt: -1 }).limit(200).populate([
-    { path: 'farmer', select: 'name phone' },
-    { path: 'buyer', select: 'name phone' },
+    { path: 'farmer', select: 'name username email phone' },
+    { path: 'buyer', select: 'name username email phone' },
   ]);
   res.json({ items: items.map(serializeOrder) });
 });
@@ -88,7 +88,7 @@ router.post('/orders/:id/resolve', async (req, res) => {
 });
 
 router.get('/transactions', async (_req, res) => {
-  const items = await Transaction.find().sort({ createdAt: -1 }).limit(200).populate('user', 'name phone role');
+  const items = await Transaction.find().sort({ createdAt: -1 }).limit(200).populate('user', 'name username email phone role');
   res.json({ items });
 });
 

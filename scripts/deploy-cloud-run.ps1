@@ -115,10 +115,7 @@ if (-not (Test-Path -LiteralPath $EnvPath)) {
 $envMap = Read-DotEnv -Path $EnvPath
 $requiredSecrets = @(
   'MONGO_URI',
-  'JWT_SECRET',
-  'TWILIO_ACCOUNT_SID',
-  'TWILIO_AUTH_TOKEN',
-  'TWILIO_VERIFY_SERVICE_SID'
+  'JWT_SECRET'
 )
 
 foreach ($key in $requiredSecrets) {
@@ -166,7 +163,7 @@ Invoke-Gcloud run deploy zaraiconnect-ml `
 $mlUrl = Get-ServiceUrl -Service 'zaraiconnect-ml'
 "ML_URL=$mlUrl"
 
-$apiEnvVars = "NODE_ENV=production,PORT=5000,SEED=false,OTP_PROVIDER=verify,OTP_EXPOSE=false,ML_SERVICE_URL=$mlUrl"
+$apiEnvVars = "NODE_ENV=production,PORT=5000,SEED=false,ML_SERVICE_URL=$mlUrl"
 if (-not [string]::IsNullOrWhiteSpace($FrontendUrl)) {
   $apiEnvVars += ",CORS_ORIGIN=$FrontendUrl"
 }
@@ -184,12 +181,12 @@ Invoke-Gcloud run deploy zaraiconnect-api `
   --session-affinity `
   --allow-unauthenticated `
   --set-env-vars $apiEnvVars `
-  --set-secrets 'MONGO_URI=MONGO_URI:latest,JWT_SECRET=JWT_SECRET:latest,TWILIO_ACCOUNT_SID=TWILIO_ACCOUNT_SID:latest,TWILIO_AUTH_TOKEN=TWILIO_AUTH_TOKEN:latest,TWILIO_VERIFY_SERVICE_SID=TWILIO_VERIFY_SERVICE_SID:latest' `
+  --set-secrets 'MONGO_URI=MONGO_URI:latest,JWT_SECRET=JWT_SECRET:latest' `
   --project $ProjectId | Out-Null
 
 $apiUrl = Get-ServiceUrl -Service 'zaraiconnect-api'
 
-$finalEnvVars = "NODE_ENV=production,PORT=5000,SEED=false,OTP_PROVIDER=verify,OTP_EXPOSE=false,ML_SERVICE_URL=$mlUrl,PUBLIC_URL=$apiUrl"
+$finalEnvVars = "NODE_ENV=production,PORT=5000,SEED=false,ML_SERVICE_URL=$mlUrl,PUBLIC_URL=$apiUrl"
 if (-not [string]::IsNullOrWhiteSpace($FrontendUrl)) {
   $finalEnvVars += ",CORS_ORIGIN=$FrontendUrl"
 }

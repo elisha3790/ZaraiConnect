@@ -18,7 +18,7 @@ With no `MONGO_URI`, the backend starts an in-memory MongoDB and seeds demo user
 
 | Area | State |
 |---|---|
-| Auth (phone OTP, CNIC format check, roles) | Done, tested |
+| Auth (email + username + bcrypt password, roles, optional phone) | Done, tested |
 | Marketplace, listings, filters, photo upload | Done, tested |
 | Real-time bidding (Socket.IO), accept → order | Done, tested |
 | Escrow (pay, deliver, confirm, 24 h auto-release, dispute rules R1–R7) | Done, tested; payments use a **sandbox** gateway |
@@ -39,8 +39,8 @@ Detailed steps for every item below: [docs/PRODUCTION-CHECKLIST.md](docs/PRODUCT
 1. **Add wheat (and the missing classes) to the disease model.** Rice, maize and cotton are trained (see [docs/DISEASE-MODEL.md](docs/DISEASE-MODEL.md)). Wheat needs a labelled leaf dataset (Kaggle needs a login). Then test on real phone photos. Labels are in `ml-service/labels.json`.
 2. **Real price data.** Replace the synthetic data with AMIS Punjab prices via `training/prepare_price_data.py`, then retrain with `--source real`.
 3. **Review treatment advice.** Every entry in `backend/src/data/treatments.js` has `reviewed: false`; it needs checking against NARC / Punjab Agriculture Department guidance.
-4. **Permanent hosting.** Free option: Firebase Hosting for the web app, Render free for the API, Hugging Face Spaces for ML, MongoDB Atlas M0, and Twilio trial — see [docs/FREE-DEPLOYMENT.md](docs/FREE-DEPLOYMENT.md). Paid option: Render via `render.yaml` and [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md). Cloud Run scripts remain in [docs/CLOUD-RUN-DEPLOYMENT.md](docs/CLOUD-RUN-DEPLOYMENT.md) but require billing. Uploads are on local disk (`backend/uploads/`); move them to object storage for production.
-5. **Optional integrations.** Twilio Verify is wired for OTP SMS (`OTP_PROVIDER=verify`); add credentials in Render. Google Speech-to-Text / Text-to-Speech / Dialogflow CX (`npm run setup:dialogflow` creates the intents), OpenWeatherMap, and a Google Maps Android key for release builds remain optional. All keys go in `backend/.env` locally (see `.env.example`) or in the host's secret store.
+4. **Permanent hosting.** Free option: Firebase Hosting for the web app, Render free for the API, Hugging Face Spaces for ML, and MongoDB Atlas M0 — see [docs/FREE-DEPLOYMENT.md](docs/FREE-DEPLOYMENT.md). Paid option: Render via `render.yaml` and [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md). Cloud Run scripts remain in [docs/CLOUD-RUN-DEPLOYMENT.md](docs/CLOUD-RUN-DEPLOYMENT.md) but require billing. Uploads are on local disk (`backend/uploads/`); move them to object storage for production.
+5. **Optional integrations.** Google Speech-to-Text / Text-to-Speech / Dialogflow CX (`npm run setup:dialogflow` creates the intents), OpenWeatherMap, and a Google Maps Android key for release builds remain optional. Login needs no external service. All keys go in `backend/.env` locally (see `.env.example`) or in the host's secret store.
 6. **Real payments.** `backend/src/services/payments.js` is an adapter interface with a sandbox implementation; a JazzCash/EasyPaisa adapter needs merchant credentials.
 
 ## Things that will trip you up

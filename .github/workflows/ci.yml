@@ -1,0 +1,90 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  # -------------------------------------------------------------------
+  # Backend (Node + Jest)
+  # -------------------------------------------------------------------
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: cd backend && npm ci
+
+      - name: Run unit tests
+        run: cd backend && npm test
+
+      - name: Lint
+        run: cd backend && npm run lint
+
+  # -------------------------------------------------------------------
+  # Mobile (Expo lint + TypeScript check)
+  # -------------------------------------------------------------------
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: cd mobile && npm ci
+
+      - name: Lint
+        run: cd mobile && npx expo lint
+
+      - name: TypeScript check
+        run: cd mobile && npx tsc --noEmit
+
+  # -------------------------------------------------------------------
+  # ML service (Python + pytest)
+  # -------------------------------------------------------------------
+  ml:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install virtualenv and dependencies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install --upgrade pip
+          pip install -r ml-service/requirements.txt
+
+      - name: Run pytest
+        run: |
+          source .venv/bin/activate
+          cd ml-service && python -m pytest
+
+  # -------------------------------------------------------------------
+  # Combined status badge summary
+  # -------------------------------------------------------------------
+  summary:
+    needs: [backend, mobile, ml]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print final status
+        run: echo "All CI checks completed."

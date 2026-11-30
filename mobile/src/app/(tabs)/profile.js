@@ -14,6 +14,7 @@ export default function Profile() {
   const { t } = useI18n();
   const { user, setUser, logout, districtOptions } = useApp();
   const [name, setName] = useState(user?.name || '');
+  const [phone, setPhone] = useState(user?.phone || '');
   const [district, setDistrict] = useState(user?.district || 'attock');
   const [payout, setPayout] = useState(user?.payoutAccount || { method: 'easypaisa', accountNumber: '', accountTitle: '' });
   const [busy, setBusy] = useState(false);
@@ -21,7 +22,7 @@ export default function Profile() {
   async function save(extra = {}) {
     setBusy(true);
     try {
-      const body = { name, district, ...extra };
+      const body = { name, district, phone, ...extra };
       if (user.role === 'farmer' && payout.accountNumber) body.payoutAccount = payout;
       const r = await api.patch('/auth/me', body);
       setUser(r.user);
@@ -44,8 +45,8 @@ export default function Profile() {
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Txt variant="title" size={22} numberOfLines={1}>{user?.name}</Txt>
-            <Txt muted num={false}>{user?.phone}</Txt>
-            <Txt size={13} muted>{t('cnic')}: {user?.cnicMasked || '—'}</Txt>
+            <Txt muted num={false}>{user?.email}</Txt>
+            <Txt size={13} muted>@{user?.username}</Txt>
           </View>
           <Badge label={t(user?.role)} />
         </Row>
@@ -57,6 +58,13 @@ export default function Profile() {
 
       <Section title={t('profile')}>
         <Input label={t('name')} value={name} onChangeText={setName} />
+        <Input
+          label={t('phone')}
+          value={phone}
+          onChangeText={setPhone}
+          placeholder={t('phoneHint')}
+          keyboardType="phone-pad"
+        />
         <Select label={t('district')} value={district} options={districtOptions} onChange={setDistrict} />
         <Button
           small

@@ -33,7 +33,7 @@ export default function AdminUsers() {
       ListHeaderComponent={
         <>
           <Stack.Screen options={{ title: t('users') }} />
-          <Input value={search} onChangeText={setSearch} placeholder="Name / phone" onSubmitEditing={reload} accessibilityLabel="Name / phone" />
+          <Input value={search} onChangeText={setSearch} placeholder="Name / email / username" onSubmitEditing={reload} accessibilityLabel="Name / email / username" />
           <Chips
             value={role}
             onChange={setRole}
@@ -55,7 +55,8 @@ export default function AdminUsers() {
             <Txt weight="bold" size={17} style={{ flex: 1 }} numberOfLines={1}>{u.name}</Txt>
             <Badge label={t(u.role)} />
           </Row>
-          <Txt size={13} muted>{u.phone} · {u.cnicMasked || '—'} · {districtName(u.district)}</Txt>
+          <Txt size={13} muted numberOfLines={1}>{u.email} · @{u.username}</Txt>
+          <Txt size={13} muted>{u.phone || '—'} · {districtName(u.district)}</Txt>
           {u.role !== 'admin' ? (
             <Row between style={{ marginTop: 8 }}>
               {u.isBlocked ? <Badge label={t('blocked')} color={colors.chilli} bg={colors.chilliTint} dot /> : <View />}

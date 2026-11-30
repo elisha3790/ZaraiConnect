@@ -1,14 +1,14 @@
 # From demo to a real, working system
 
-The app, backend and ML service are built and tested. Five things stand between the demo and the proposal's promises. Each one below says what is already in the repo, what only the project owners can supply, and the exact steps. Nothing here was run on your behalf: no datasets were downloaded, no models trained, no accounts or keys created.
+The app, backend and ML service are built and tested. Four things stand between the demo and the proposal's promises (the real price model is now done). Each one below says what is already in the repo, what only the project owners can supply, and the exact steps. No accounts or keys were created on your behalf.
 
 | # | Task | In the repo | Needs from you |
 |---|---|---|---|
 | 1 | Disease model | **Trained for rice, maize, cotton (91.8 %)**, see [DISEASE-MODEL.md](DISEASE-MODEL.md). Wheat still missing. | A labelled wheat leaf dataset, real phone photos for an honest test |
-| 2 | Real price data | Converter script, retrain flag, honest "synthetic" labels | An AMIS / API (Agricultural Policy Institute) export |
+| 2 | Real price data | **Done**: real AMIS Punjab data, retrained RF vs XGBoost, metrics recorded | Nothing; optional expert check of the report wording |
 | 3 | Review treatment advice | [TREATMENT-REVIEW.md](TREATMENT-REVIEW.md) sheet, warning in the app | A person who can check NARC / Punjab Agriculture guidance |
 | 4 | Spoken Urdu (Google) | Full voice pipeline, intent setup script | A Google Cloud project and service-account key |
-| 5 | Permanent hosting | [FREE-DEPLOYMENT.md](FREE-DEPLOYMENT.md), [prepare-ml-space.ps1](../scripts/prepare-ml-space.ps1), [deploy-free-frontend.ps1](../scripts/deploy-free-frontend.ps1), [render.free.yaml](../render.free.yaml) | Free Render account, Hugging Face account, MongoDB Atlas, Twilio trial, Firebase login |
+| 5 | Permanent hosting | [FREE-DEPLOYMENT.md](FREE-DEPLOYMENT.md), [prepare-ml-space.ps1](../scripts/prepare-ml-space.ps1), [deploy-free-frontend.ps1](../scripts/deploy-free-frontend.ps1), [render.free.yaml](../render.free.yaml) | Free Render account, Hugging Face account, MongoDB Atlas, Firebase login |
 | 6 | Report the differences | [DIFFERENCES-FROM-PROPOSAL.md](DIFFERENCES-FROM-PROPOSAL.md) | Copy into the FYP report; update the numbers after 1 and 2 |
 
 ## 1. Disease model (done for rice, maize, cotton; wheat is the open part)
@@ -38,16 +38,21 @@ Report honestly: lab-image test accuracy is not field accuracy. Take 20–50 pho
 
 `.gitignore` excludes `*.tflite` only, so a trained `.keras` file would be committed. GitHub rejects files over 100 MB; MobileNetV2 is far smaller, but check the size first and use a GitHub release or object storage if it is large.
 
-## 2. Real price data
+## 2. Real price data — done
 
-1. Export daily mandi prices (crop, district, date, min/max price) from AMIS Punjab or the Agricultural Policy Institute (the former APCOM) to CSV. Confirm you are allowed to use the data in a report.
-2. Convert and retrain:
-   ```powershell
-   cd ml-service
-   .venv\Scripts\python training\prepare_price_data.py amis.csv --col-date Date --col-crop Commodity --col-district City --col-price-min Min --col-price-max Max --price-unit-kg 100
-   .venv\Scripts\python training\train_price.py --source real
-   ```
-3. Check `reports/price_metrics.json` now says `"data_source": "real"`. Quote those MAE and MAPE figures, not the synthetic ones. Restart the ML service.
+A public, MIT-licensed mirror of AMIS Punjab's government price reports was downloaded, converted to PKR per maund and used to retrain both models. 86,815 rows, 20 markets, six crops, January 2023 – July 2026. Full provenance, licence, commands and caveats are in [PRICE-DATA.md](PRICE-DATA.md).
+
+Random Forest won: MAE **PKR 268/maund**, MAPE **9.7 %**, R² **0.90** (XGBoost PKR 282 / 10.1 %). `reports/price_metrics.json` records `"data_source": "real"` and `"split": "random"`. Quote these as **fair-price estimation**, not a future-price forecast: a 12-month forward hold-out scores about 47 % MAPE and is documented in the same file.
+
+The data has no cotton and no A/B/C grade quotes, so those requests now return an explicit unsupported-data error instead of a synthetic number. To rebuild:
+
+```powershell
+cd ml-service
+.venv\Scripts\python training\prepare_amis_prices.py
+.venv\Scripts\python training\train_price.py --data data\prices.csv --source real
+```
+
+Restart or `POST /reload` the ML service after retraining.
 
 ## 3. Review treatment advice
 
@@ -77,8 +82,8 @@ cd "D:\Study\FYP 2"
 Alternative paid option: Google Cloud Run requires billing; see [CLOUD-RUN-DEPLOYMENT.md](CLOUD-RUN-DEPLOYMENT.md). Another paid option is Render for both services; see [CLOUD-DEPLOYMENT.md](CLOUD-DEPLOYMENT.md). Summary:
 
 1. Create a free MongoDB Atlas cluster, allow the host's IP (or `0.0.0.0/0` for a demo), copy the connection string.
-2. On Render, "New → Blueprint" from this repo. It reads `render.yaml` and creates the ML service and the API. Fill the secrets it asks for (`MONGO_URI`, `ML_SERVICE_URL`, `PUBLIC_URL`, Twilio values).
-3. **Login in production needs SMS.** With `NODE_ENV=production` the OTP is no longer returned to the app, so without Twilio nobody can sign in. For a demo-only host, set `NODE_ENV` to `development` (the OTP appears on the login screen), and accept that this is not safe for real users.
+2. On Render, "New → Blueprint" from this repo. It reads `render.yaml` and creates the ML service and the API. Fill the secrets it asks for (`MONGO_URI`, `ML_SERVICE_URL`, `PUBLIC_URL`, and optional Google voice values).
+3. **Login needs no external service.** Create accounts with email + username + password; for a demo, seed the database with `SEED=true` and a chosen `SEED_PASSWORD`. There is no SMS code to configure.
 4. Set the web build's API address and redeploy it:
    ```powershell
    cd mobile
@@ -93,4 +98,4 @@ Neither deployment file has been run against a live cloud account yet. Expect to
 
 ## 6. Report
 
-Copy the structure of [DIFFERENCES-FROM-PROPOSAL.md](DIFFERENCES-FROM-PROPOSAL.md) into the FYP report, then edit the "Disease detection" and "Price prediction" sections with the measured numbers after steps 1 and 2.
+Copy the structure of [DIFFERENCES-FROM-PROPOSAL.md](DIFFERENCES-FROM-PROPOSAL.md) into the FYP report, then edit the "Disease detection" section with the measured numbers after step 1. The "Price prediction" numbers are already the real-data figures in [PRICE-DATA.md](PRICE-DATA.md).

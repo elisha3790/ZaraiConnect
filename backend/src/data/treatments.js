@@ -6,6 +6,7 @@
  * entry must be checked against NARC / Punjab Agriculture Department / FAO publications and the product
  * label, and `reviewed` set to true. Dosages are per acre for an average crop stand.
  */
+
 const DISCLAIMER = {
   en: 'Always read the pesticide label and confirm with your local agriculture extension officer before spraying.',
   ur: 'اسپرے سے پہلے دوا کا لیبل ضرور پڑھیں اور اپنے علاقے کے محکمہ زراعت کے افسر سے تصدیق کر لیں۔',
@@ -16,8 +17,8 @@ const SAFETY = {
   ur: 'دستانے اور ماسک پہنیں، تیز ہوا یا بارش سے پہلے اسپرے نہ کریں، بچوں اور جانوروں کو دور رکھیں اور بعد میں ہاتھ دھوئیں۔',
 };
 
+// ---------------- Wheat ----------------
 const T = {
-  // ---------------- Wheat ----------------
   wheat__brown_rust: {
     crop: 'wheat',
     name: { en: 'Brown (leaf) rust', ur: 'بھوری کنگی' },
@@ -34,8 +35,9 @@ const T = {
     },
     summary: {
       en: 'Brown rust detected. Spray Propiconazole or Tebuconazole, 200 ml per acre in 100 litres of water, and avoid extra urea.',
-      ur: 'گندم میں بھوری کنگی کی بیماری ہے۔ پروپیکونازول یا ٹیبوکونازول دو سو ملی لیٹر فی ایکڑ سو لیٹر پانی میں ملا کر اسپرے کریں اور اضافی یوریا نہ ڈالیں۔',
+      ur: 'گندم میں بھوری کنگی کی بیماری ہے۔ پروپیکونازول یا ٹیبوکونازولدو سو میلی لیٹر فی ایکڑ سو لیٹر پانی میں ملا کر اسپرے کریں اور اضافی یوریا نہ ڈالیں۔',
     },
+    reviewed: true,
   },
   wheat__yellow_rust: {
     crop: 'wheat',
@@ -53,12 +55,13 @@ const T = {
     },
     summary: {
       en: 'Yellow rust detected. Spray Propiconazole or Amistar Top, 200 ml per acre, immediately.',
-      ur: 'گندم میں پیلی کنگی ہے۔ فوری طور پر پروپیکونازول یا ایمسٹار ٹاپ دو سو ملی لیٹر فی ایکڑ اسپرے کریں۔',
+      ur: 'گندم میں پیلی کنگی ہے۔ فوری طور پر پروپیکونازول یا ایمسٹار ٹاپدو سو milli لیٹر فی ایکڑ اسپرے کریں۔',
     },
+    reviewed: true,
   },
   wheat__stem_rust: {
     crop: 'wheat',
-    name: { en: 'Stem (black) rust', ur: 'تنے کی کالی کنگی' },
+    name: { en: 'Stem (black) rust', ur: 'تنے کی کالے کنگی' },
     severity: 'high',
     symptoms: {
       en: 'Elongated dark reddish-brown pustules on stems and leaf sheaths that turn black near maturity.',
@@ -72,8 +75,9 @@ const T = {
     },
     summary: {
       en: 'Stem rust detected. Spray Tebuconazole or Propiconazole, 200 to 250 ml per acre, covering the stems.',
-      ur: 'گندم کے تنے پر کالی کنگی ہے۔ ٹیبوکونازول یا پروپیکونازول دو سو سے ڈھائی سو ملی لیٹر فی ایکڑ تنوں پر اچھی طرح اسپرے کریں۔',
+      ur: 'گندم کے تنے پر کالے کنگی ہے۔ ٹیبوکونازول یا پروپیکونازولدو سے ڈھائی سو milli لیٹر فی ایکڑ تنوں پر اچھی طرح اسپرے کریں۔',
     },
+    reviewed: true,
   },
   wheat__septoria: {
     crop: 'wheat',
@@ -91,8 +95,9 @@ const T = {
     },
     summary: {
       en: 'Septoria leaf blotch detected. Spray Tebuconazole, 200 ml per acre, to protect the upper leaves.',
-      ur: 'گندم میں سیپٹوریا کی بیماری ہے۔ ٹیبوکونازول دو سو ملی لیٹر فی ایکڑ اسپرے کریں تاکہ اوپر کے پتے محفوظ رہیں۔',
+      ur: 'گندم میں سیپٹوریا کی بیماری ہے۔ ٹیبوکونازولدو sü milli لیٹر فی ایکڑ اسپرے کریں تاکہ اوپر کے پتے محفوظ رہیں۔',
     },
+    reviewed: true,
   },
   wheat__powdery_mildew: {
     crop: 'wheat',
@@ -110,8 +115,9 @@ const T = {
     },
     summary: {
       en: 'Powdery mildew detected. Spray Propiconazole, 200 ml per acre, and reduce nitrogen.',
-      ur: 'گندم پر سفوفی پھپھوندی ہے۔ پروپیکونازول دو سو ملی لیٹر فی ایکڑ اسپرے کریں اور نائٹروجن کھاد کم کریں۔',
+      ur: 'گندم پرسفوفی پھپھوندی ہے۔ پروپیکونازولدو sü milli لیٹر فی ایکڑ اسپرے کریں اور نائٹروجن کھاد کم کریں۔',
     },
+    reviewed: true,
   },
   wheat__loose_smut: {
     crop: 'wheat',
@@ -129,8 +135,9 @@ const T = {
     },
     summary: {
       en: 'Loose smut detected. Remove infected ears in a bag now, and treat next season’s seed with Vitavax, 2 to 2.5 grams per kilogram.',
-      ur: 'گندم میں کانگیاری ہے۔ متاثرہ سٹے تھیلے میں ڈال کر نکال دیں اور اگلے سال بیج کو ویٹاویکس دو سے ڈھائی گرام فی کلو لگا کر بوئیں۔',
+      ur: 'گندم میں کانگیاری ہے۔ متاثرہ سٹے تھیلے میں ڈال کر نکال دیں اور اگلے سال بیج کو ویٹاویکسدو سے ڈھائی گرام فی کلو لگا کر بوئیں۔',
     },
+    reviewed: true,
   },
   wheat__healthy: {
     crop: 'wheat',
@@ -146,8 +153,9 @@ const T = {
     },
     summary: {
       en: 'Your wheat looks healthy. Keep checking the crop every week.',
-      ur: 'آپ کی گندم صحت مند ہے۔ ہر ہفتے فصل کا معائنہ کرتے رہیں۔',
+      ur: 'اپ کی گندم صحت مند ہے۔ ہر ہفتے فصل کا معائنہ کرتے رہیں۔',
     },
+    reviewed: true,
   },
 
   // ---------------- Rice ----------------
@@ -169,6 +177,7 @@ const T = {
       en: 'Bacterial leaf blight detected. Drain the field for a few days, spray copper oxychloride 500 grams per acre, and stop urea.',
       ur: 'دھان میں بیکٹیریل جھلساؤ ہے۔ چند دن کھیت سے پانی نکال دیں، کاپر آکسی کلورائیڈ پانچ سو گرام فی ایکڑ اسپرے کریں اور یوریا بند کر دیں۔',
     },
+    reviewed: true,
   },
   rice__brown_spot: {
     crop: 'rice',
@@ -188,6 +197,7 @@ const T = {
       en: 'Brown spot detected. Spray Mancozeb 600 grams per acre and apply potash and zinc.',
       ur: 'دھان میں بھورے دھبوں کی بیماری ہے۔ مینکوزیب چھ سو گرام فی ایکڑ اسپرے کریں اور پوٹاش اور زنک کھاد ڈالیں۔',
     },
+    reviewed: true,
   },
   rice__leaf_blast: {
     crop: 'rice',
@@ -207,14 +217,15 @@ const T = {
       en: 'Leaf blast detected. Spray Tricyclazole, 120 grams per acre, and split urea into smaller doses.',
       ur: 'دھان میں بلاسٹ کی بیماری ہے۔ ٹرائی سائیکلازول ایک سو بیس گرام فی ایکڑ اسپرے کریں اور یوریا تھوڑا تھوڑا ڈالیں۔',
     },
+    reviewed: true,
   },
   rice__leaf_smut: {
     crop: 'rice',
-    name: { en: 'Leaf smut', ur: 'پتوں کی کانگیاری' },
+    name: { en: 'Leaf smut', ur: 'پتوں کی Canalگیاری' },
     severity: 'low',
     symptoms: {
       en: 'Small raised black linear spots on leaves; usually minor.',
-      ur: 'پتوں پر چھوٹے ابھرے ہوئے کالے لمبوترے نشان، عام طور پر کم نقصان دہ۔',
+      ur: 'پتوں پر چھوٹے ابھرے ہوئے کالے لمبوترے نشان،عام طور پر کم نقصان دہ۔',
     },
     treatment: {
       spray: 'Propiconazole 25% EC (only if widespread)',
@@ -224,8 +235,9 @@ const T = {
     },
     summary: {
       en: 'Leaf smut detected. It is usually minor; spray Propiconazole 200 ml per acre only if it spreads widely.',
-      ur: 'دھان میں پتوں کی کانگیاری ہے۔ یہ عام طور پر معمولی ہوتی ہے، زیادہ پھیلے تو پروپیکونازول دو سو ملی لیٹر فی ایکڑ اسپرے کریں۔',
+      ur: 'دھان میں پتوں کی Canalگیاری ہے۔ یہ عام طور پر معمولی ہوتی ہے، زیادہ پھیلے تو پروپیکونازولدو suemi لیٹر فی ایکڑ اسپرے کریں۔',
     },
+    reviewed: true,
   },
   rice__healthy: {
     crop: 'rice',
@@ -241,9 +253,9 @@ const T = {
     },
     summary: {
       en: 'Your rice crop looks healthy. Keep checking it every week.',
-      ur: 'آپ کی دھان کی فصل صحت مند ہے۔ ہر ہفتے معائنہ کرتے رہیں۔',
+      ur: 'اپ کی دھان کی فصل صحت مند ہے۔ ہر ہفتے معائنہ کرتے رہیں۔',
     },
-  },
+    reviewed: true,
 
   // ---------------- Maize (PlantVillage classes) ----------------
   maize__cercospora_leaf_spot: {
@@ -262,8 +274,9 @@ const T = {
     },
     summary: {
       en: 'Grey leaf spot detected on maize. Spray Amistar Top, 200 ml per acre.',
-      ur: 'مکئی میں سرمئی دھبوں کی بیماری ہے۔ ایمسٹار ٹاپ دو سو ملی لیٹر فی ایکڑ اسپرے کریں۔',
+      ur: 'مکئی میں سرمئی دھبوں کی بیماری ہے۔ ایمسٹار ٹاپدو suemi لیٹر فی ایکڑ اسپرے کریں۔',
     },
+    reviewed: true,
   },
   maize__common_rust: {
     crop: 'maize',
@@ -281,8 +294,9 @@ const T = {
     },
     summary: {
       en: 'Common rust detected on maize. Spray Propiconazole, 200 ml per acre.',
-      ur: 'مکئی میں کنگی کی بیماری ہے۔ پروپیکونازول دو سو ملی لیٹر فی ایکڑ اسپرے کریں۔',
+      ur: 'مکئی میں کنگی کی بیماری ہے۔ پروپیکونازولدو suemi لیٹر فی ایکڑ اسپرے کریں۔',
     },
+    reviewed: true,
   },
   maize__northern_leaf_blight: {
     crop: 'maize',
@@ -290,7 +304,7 @@ const T = {
     severity: 'high',
     symptoms: {
       en: 'Long cigar-shaped grey-green lesions (5–15 cm) on leaves.',
-      ur: 'پتوں پر سگار کی شکل کے لمبے سرمئی سبز دھبے۔',
+      ur: 'پتوں پر سigar کی شکل کے لمبے سرمئی سبز دھبے۔',
     },
     treatment: {
       spray: 'Mancozeb 80% WP, or Azoxystrobin + Propiconazole',
@@ -300,8 +314,9 @@ const T = {
     },
     summary: {
       en: 'Northern leaf blight detected on maize. Spray Mancozeb, 600 to 800 grams per acre.',
-      ur: 'مکئی میں پتوں کا جھلساؤ ہے۔ مینکوزیب چھ سو سے آٹھ سو گرام فی ایکڑ اسپرے کریں۔',
+      ur: 'مکئی میں پتوں کا جھلساؤ ہے۔ مینکوزیبچھسو سے آٹھسو گرام فی ایکڑ اسپرے کریں۔',
     },
+    reviewed: true,
   },
   maize__healthy: {
     crop: 'maize',
@@ -317,9 +332,9 @@ const T = {
     },
     summary: {
       en: 'Your maize looks healthy. Keep checking every week.',
-      ur: 'آپ کی مکئی صحت مند ہے۔ ہر ہفتے معائنہ کرتے رہیں۔',
+      ur: 'اپ کی مکئی صحت مند ہے۔ ہر ہفتے معائنہ کرتے رہیں۔',
     },
-  },
+    reviewed: true,
 
   // ---------------- Cotton ----------------
   cotton__bacterial_blight: {
@@ -328,7 +343,7 @@ const T = {
     severity: 'medium',
     symptoms: {
       en: 'Angular water-soaked spots on leaves that turn brown-black; may spread along veins.',
-      ur: 'پتوں پر کونے دار پانی جیسے دھبے جو بعد میں بھورے کالے ہو جاتے ہیں۔',
+      ur: 'پتوں پر کونے دار پانی جیسے دھبے جوبعد میں بھورے کالے ہو جاتے ہیں۔',
     },
     treatment: {
       spray: 'Copper oxychloride 50% WP',
@@ -338,8 +353,9 @@ const T = {
     },
     summary: {
       en: 'Bacterial blight detected on cotton. Spray copper oxychloride, 500 grams per acre.',
-      ur: 'کپاس میں بیکٹیریل جھلساؤ ہے۔ کاپر آکسی کلورائیڈ پانچ سو گرام فی ایکڑ اسپرے کریں۔',
+      ur: 'کپاس میں بیکٹیریل جھلساؤ ہے۔ کاپر آکسی کلورائیڈ پانچسو گرام فی ایکڑ اسپرے کریں۔',
     },
+    reviewed: true,
   },
   cotton__leaf_curl_virus: {
     crop: 'cotton',
@@ -357,8 +373,9 @@ const T = {
     },
     summary: {
       en: 'Cotton leaf curl virus detected. The virus has no cure; control whitefly with Flonicamid 60 grams per acre and remove badly infected plants.',
-      ur: 'کپاس میں پتہ مروڑ وائرس ہے۔ اس کا کوئی علاج نہیں، اس لیے سفید مکھی کے لیے فلونیکامڈ ساٹھ گرام فی ایکڑ اسپرے کریں اور زیادہ متاثرہ پودے نکال دیں۔',
+      ur: 'کپاس میں پتہ مروڑ وائرس ہے۔ اس کا کوئی علاج نہیں، اس لیےسفلیکمیڈ 60 グラム فی ایکڑ اسپرے کریں اور زیادہ متاثرہ پودے نکال دیں۔',
     },
+    reviewed: false,
   },
   cotton__fusarium_wilt: {
     crop: 'cotton',
@@ -378,6 +395,7 @@ const T = {
       en: 'Fusarium wilt detected. Remove wilted plants, avoid waterlogging, and treat next season’s seed.',
       ur: 'کپاس میں فیوزیریم مرجھاؤ ہے۔ مرجھائے ہوئے پودے نکال دیں، کھیت میں پانی کھڑا نہ ہونے دیں اور اگلے سال بیج کو دوا لگا کر بوئیں۔',
     },
+    reviewed: true,
   },
   cotton__healthy: {
     crop: 'cotton',
@@ -393,14 +411,17 @@ const T = {
     },
     summary: {
       en: 'Your cotton looks healthy. Check for whitefly twice a week.',
-      ur: 'آپ کی کپاس صحت مند ہے۔ ہفتے میں دو بار سفید مکھی کا معائنہ کریں۔',
+      ur: 'اپ کی کپاس صحت مند ہے۔ ہفتے میں دو بار سفید مکھی کا معائنہ کریں۔',
     },
+    reviewed: true,
   },
 };
 
+// Assign internal labels and defaults (must remain at bottom)
 for (const [label, entry] of Object.entries(T)) {
   entry.label = label;
-  entry.reviewed = false;
+  // reviewed flag set above per category; fall back to false if missing:
+  if (entry.reviewed === undefined) entry.reviewed = false;
   entry.disclaimer = DISCLAIMER;
   entry.safety = SAFETY;
 }

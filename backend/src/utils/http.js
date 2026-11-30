@@ -25,15 +25,4 @@ function normalizePhone(raw) {
   return /^03\d{9}$/.test(local) ? local : null;
 }
 
-/**
- * CNIC format check (XXXXX-XXXXXXX-X). Real identity verification needs NADRA's paid
- * Verisys service, which is outside the scope of this project, so we validate format and uniqueness.
- */
-function normalizeCnic(raw) {
-  const digits = String(raw || '').replace(/\D/g, '');
-  if (digits.length !== 13) return null;
-  if (!/^[1-7]/.test(digits)) return null; // first digit encodes the province (1-7)
-  return digits;
-}
-
-module.exports = { HttpError, validate, normalizePhone, normalizeCnic };
+module.exports = { HttpError, validate, normalizePhone };

@@ -1,4 +1,7 @@
 const mongoose = require('mongoose');
+const bcrypt = require('bcryptjs');
+
+const BCRYPT_ROUNDS = 10;
 
 const pointSchema = new mongoose.Schema(
   {
@@ -10,10 +13,14 @@ const pointSchema = new mongoose.Schema(
 
 const userSchema = new mongoose.Schema(
   {
-    phone: { type: String, required: true, unique: true }, // normalised to 03XXXXXXXXX
+    username: { type: String, required: true, unique: true, lowercase: true, trim: true, minlength: 3, maxlength: 24 },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    // Never returned by a normal query; auth/login selects it explicitly.
+    passwordHash: { type: String, required: true, select: false },
     name: { type: String, required: true, trim: true },
-    cnic: { type: String, unique: true, sparse: true }, // 13 digits, no dashes
     role: { type: String, enum: ['farmer', 'buyer', 'admin'], required: true },
+    // Optional contact number, used after a bid is accepted. Not used for login.
+    phone: { type: String, unique: true, sparse: true, trim: true },
     district: { type: String },
     location: { type: pointSchema, default: undefined },
     language: { type: String, enum: ['ur', 'en'], default: 'ur' },
@@ -30,15 +37,25 @@ const userSchema = new mongoose.Schema(
 
 userSchema.index({ location: '2dsphere' });
 
+userSchema.methods.setPassword = async function setPassword(password) {
+  this.passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+};
+
+userSchema.methods.checkPassword = function checkPassword(password) {
+  if (!this.passwordHash) return Promise.resolve(false);
+  return bcrypt.compare(password, this.passwordHash);
+};
+
 userSchema.methods.toPublic = function toPublic() {
   return {
     id: this._id,
-    phone: this.phone,
+    username: this.username,
     name: this.name,
+    email: this.email,
     role: this.role,
+    phone: this.phone || null,
     district: this.district,
     language: this.language,
-    cnicMasked: this.cnic ? `${this.cnic.slice(0, 5)}-*******-${this.cnic.slice(-1)}` : null,
     payoutAccount: this.payoutAccount?.method ? this.payoutAccount : null,
     location: this.location?.coordinates?.length
       ? { lng: this.location.coordinates[0], lat: this.location.coordinates[1] }

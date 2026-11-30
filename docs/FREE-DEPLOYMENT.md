@@ -8,14 +8,14 @@ Google Cloud Run and Firebase Functions need billing, so we do **not** use them 
 | Backend API | **Render free Web Service** | `https://zaraiconnect-api.onrender.com` |
 | ML service | **Hugging Face Space, free CPU Docker** | `https://USERNAME-zaraiconnect-ml.hf.space` |
 | Database | MongoDB Atlas M0 | already configured |
-| OTP SMS | Twilio trial | verified test numbers only |
+| Login | Email + username + password | no external service |
 
 Limitations of free tiers:
 
 - Render free services sleep after inactivity; the first request can take ~30–60 seconds.
 - Hugging Face free CPU is slower than a paid GPU, but the model is only 22 MB and uses `tensorflow-cpu`.
 - Uploaded photos are stored on temporary container disks; they disappear on restart. Good enough for a demo.
-- Twilio trial only sends SMS to numbers verified in the Twilio console.
+- Login is fully local (email + username + bcrypt password); no SMS provider is involved.
 
 ---
 
@@ -34,31 +34,11 @@ Limitations of free tiers:
 
 ---
 
-## 1. Twilio trial credentials
+## 1. Account setup (no credentials needed)
 
-Edit:
+Users register in the deployed app with a Gmail/email address, a unique username and a password. No SMS or CNIC service is required.
 
-```powershell
-notepad "D:\Study\FYP 2\backend\.env"
-```
-
-Fill these from <https://console.twilio.com/>:
-
-```env
-OTP_PROVIDER=verify
-OTP_EXPOSE=false
-TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_VERIFY_SERVICE_SID=VAxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-```
-
-Also:
-
-1. Enable SMS to Pakistan under **Phone Numbers → Manage → Geo Permissions**.
-2. Create a Verify service under **Verify → Services**.
-3. Verify your own phone number in the trial console before testing.
-
-Without Twilio, deployed login cannot work because `NODE_ENV=production` hides the OTP.
+If you want five seeded demo accounts, set `SEED=true` and `SEED_PASSWORD=<your-password>` on the Render service for its first start, then set `SEED=false` and redeploy. Otherwise leave `SEED=false` and register accounts through the app.
 
 ---
 
@@ -146,11 +126,6 @@ SEED=false
 ML_SERVICE_URL=https://USERNAME-zaraiconnect-ml.hf.space
 PUBLIC_URL=https://zaraiconnect-api.onrender.com
 CORS_ORIGIN=https://zaraiconnect-13e2f.web.app
-OTP_PROVIDER=verify
-OTP_EXPOSE=false
-TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_VERIFY_SERVICE_SID=VAxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 MONGO_URI=<your MongoDB Atlas URI>
 JWT_SECRET=<long random string>
 ```
@@ -225,7 +200,7 @@ If you use a custom domain or preview URL, update `CORS_ORIGIN` in Render and re
 
 ---
 
-## 6. Test the deployed OTP
+## 6. Test the deployed login
 
 Open:
 
@@ -233,19 +208,7 @@ Open:
 https://zaraiconnect-13e2f.web.app
 ```
 
-Request a code with a phone number verified in Twilio trial.
-
-Expected API response has **no `devCode`**:
-
-```json
-{
-  "sent": true,
-  "phone": "0301XXXXXXX",
-  "isRegistered": false
-}
-```
-
-Then enter the SMS code in the app.
+Create an account with an email address, username and password (or use a seeded demo account), then sign out and sign in again with either the email or the username. No SMS code or `devCode` is involved.
 
 ---
 
@@ -254,15 +217,13 @@ Then enter the SMS code in the app.
 ```text
 MongoDB Atlas (done)
    ↓
-Twilio trial credentials in backend/.env
-   ↓
 Hugging Face Space (ML)
    ↓
 Render free backend API
    ↓
 Firebase Hosting frontend
    ↓
-CORS + OTP test
+CORS + login test
 ```
 
 ---

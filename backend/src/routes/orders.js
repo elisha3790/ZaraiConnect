@@ -9,7 +9,7 @@ const { cropById } = require('../data/crops');
 const { METHODS } = require('../services/payments');
 const escrow = require('../services/escrow');
 
-const PARTY = 'name phone district';
+const PARTY = 'name username email phone district';
 
 function serialize(order) {
   const o = order.toObject ? order.toObject() : order;

@@ -66,7 +66,8 @@ export default function Price_() {
             <Icon name="information-outline" size={16} color={colors.inkSoft} />
             <Txt muted size={12} style={{ flex: 1 }}>
               {t('priceModelNote', { model: result.model })}
-              {result.data_source === 'synthetic' ? ' · demo data' : ''}
+              {result.data_source === 'synthetic' ? ' · demo data' : null}
+              {result.data_source === 'real' ? ` · ${t('priceSourceNote')}` : null}
             </Txt>
           </Row>
           {user?.role === 'farmer' ? (

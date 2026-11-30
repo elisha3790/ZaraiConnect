@@ -28,18 +28,6 @@ services:
         sync: false
       - key: CORS_ORIGIN        # https://zaraiconnect-13e2f.web.app
         sync: false
-      - key: OTP_PROVIDER
-        value: verify
-      - key: OTP_EXPOSE
-        value: false
-      - key: TWILIO_ACCOUNT_SID
-        sync: false
-      - key: TWILIO_AUTH_TOKEN
-        sync: false
-      - key: TWILIO_VERIFY_SERVICE_SID
-        sync: false
-      - key: TWILIO_FROM
-        sync: false
       - key: GOOGLE_PROJECT_ID
         sync: false
       - key: DIALOGFLOW_AGENT_ID

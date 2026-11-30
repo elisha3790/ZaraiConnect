@@ -28,7 +28,7 @@ npm install
 npx expo start --web
 ```
 
-Backend: `cd backend; npm start` (in-memory MongoDB, demo logins in README). For the Rate Ruler and the price screen also start the ML service (`start-dev.bat` does all three). Demo logins unchanged (OTP shows on the login screen).
+Backend: `cd backend; npm start` (in-memory MongoDB, demo logins in README). For the Rate Ruler and the price screen also start the ML service (`start-dev.bat` does all three). Demo logins now use email/username + password (see README).
 
 ## Screenshots
 

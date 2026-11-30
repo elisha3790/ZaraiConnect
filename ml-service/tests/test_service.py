@@ -30,23 +30,34 @@ def test_health(client):
 
 @pytest.mark.skipif(not service.price_model.ready, reason="price model not trained")
 def test_price_prediction_is_sane(client):
-    r = client.post("/predict/price", json={"crop": "wheat", "district": "attock", "grade": "B", "quantity": 100, "month": 12})
+    # Multan is one of the 20 AMIS Punjab markets in the real training data.
+    r = client.post("/predict/price", json={"crop": "wheat", "district": "multan", "grade": "B", "quantity": 100, "month": 4})
     assert r.status_code == 200
     p = r.json()
     assert p["low"] <= p["predicted"] <= p["high"]
-    assert 1000 < p["predicted"] < 10000  # PKR per maund
+    assert 500 < p["predicted"] < 10000  # PKR per maund
+    assert p["data_source"] == "real"
 
 
 @pytest.mark.skipif(not service.price_model.ready, reason="price model not trained")
-def test_price_grade_ordering(client):
-    get = lambda g: client.post("/predict/price", json={"crop": "cotton", "district": "multan", "grade": g, "month": 3}).json()["predicted"]
-    assert get("A") > get("B") > get("C")
+def test_price_grade_is_fqp_only(client):
+    # AMIS publishes one fair-quality price (FQP), not A/B/C quotes, so the grade
+    # selector cannot change the estimate until graded price history is available.
+    get = lambda g: client.post("/predict/price", json={"crop": "wheat", "district": "multan", "grade": g, "month": 4}).json()["predicted"]
+    assert get("A") == get("B") == get("C")
 
 
 @pytest.mark.skipif(not service.price_model.ready, reason="price model not trained")
 def test_price_unknown_crop(client):
-    r = client.post("/predict/price", json={"crop": "dragonfruit", "district": "attock"})
+    r = client.post("/predict/price", json={"crop": "dragonfruit", "district": "multan"})
     assert r.status_code == 400
+
+
+@pytest.mark.skipif(not service.price_model.ready, reason="price model not trained")
+def test_price_model_metadata(client):
+    info = client.get("/health").json()["price_model"]
+    assert info["data_source"] == "real"
+    assert info["split"] == "random"
 
 
 def test_disease_inference_pipeline(tmp_path):

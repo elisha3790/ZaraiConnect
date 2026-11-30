@@ -9,7 +9,7 @@ Firebase Functions are not suitable for this project because the backend uses Ex
 | Backend API | Cloud Run `zaraiconnect-api` | Port 5000, Socket.IO enabled, secrets from Secret Manager |
 | ML service | Cloud Run `zaraiconnect-ml` | Port 8000, 4 GB RAM, 1 min instance |
 | Database | MongoDB Atlas | Already configured in `backend/.env` |
-| OTP SMS | Twilio Verify | Must be configured in `backend/.env` before deploy |
+| Login | Email + username + password | No external SMS or CNIC service |
 | Frontend | Vercel | Expo static web export with `EXPO_PUBLIC_API_URL` |
 
 The deployment script is:
@@ -39,7 +39,7 @@ These cannot be done from this harness because they require your interactive bro
 1. `gcloud auth login` — Google sign-in.
 2. Your **Firebase/GCP project ID**.
 3. Billing enabled on that project (Cloud Run requires it).
-4. Twilio credentials in `backend/.env`.
+4. MongoDB Atlas URI and JWT secret in `backend/.env` (the script stores them in Secret Manager).
 5. `npx vercel login` — Vercel sign-in.
 
 ---
@@ -61,7 +61,7 @@ If the project has no billing, upgrade it to **Blaze**. Cloud Run requires billi
 
 ---
 
-## Step 2 — Fill Twilio credentials
+## Step 2 — Confirm backend secrets
 
 Edit:
 
@@ -69,23 +69,14 @@ Edit:
 D:\Study\FYP 2\backend\.env
 ```
 
-Set these values (do not paste them into GitHub or chat):
+Only two values are required (do not paste them into GitHub or chat):
 
 ```env
-OTP_PROVIDER=verify
-OTP_EXPOSE=false
-TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-TWILIO_AUTH_TOKEN=your_twilio_auth_token
-TWILIO_VERIFY_SERVICE_SID=VAxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+MONGO_URI=mongodb+srv://...
+JWT_SECRET=<long random string>
 ```
 
-In Twilio:
-
-1. Enable SMS to Pakistan under **Phone Numbers → Manage → Geo Permissions**.
-2. Create a Verify service under **Verify → Services**.
-3. Copy its Service SID (`VA...`).
-
-For a trial account, only phone numbers verified in the Twilio console can receive SMS. Upgrade Twilio before giving the app to real testers.
+Login uses email + username + password; no Twilio or NADRA credentials are needed.
 
 ---
 
@@ -127,11 +118,11 @@ Replace `YOUR_FIREBASE_PROJECT_ID` with the ID from step 1.
 The script will:
 
 1. Enable Required APIs.
-2. Store `MONGO_URI`, `JWT_SECRET`, and Twilio values in Secret Manager.
+2. Store `MONGO_URI` and `JWT_SECRET` in Secret Manager.
 3. Grant the Cloud Run service account access to those secrets.
 4. Deploy `zaraiconnect-ml` with 4 GB RAM and one warm instance.
 5. Deploy `zaraiconnect-api` with Socket.IO session affinity.
-6. Set `PUBLIC_URL`, `ML_SERVICE_URL`, `OTP_PROVIDER=verify`, and `OTP_EXPOSE=false`.
+6. Set `PUBLIC_URL` and `ML_SERVICE_URL`.
 7. Print the ML and API URLs.
 8. Check `/health` and `/api/health`.
 
@@ -215,33 +206,21 @@ If you have more than one frontend URL, separate them with commas:
 
 ## Step 7 — Test the deployed app
 
-Open your Vercel URL and request an OTP.
+Open your Vercel URL and create an account with an email address, username and password. Sign out, then sign in again using either the email or the username.
 
-Expected API response:
-
-```json
-{
-  "sent": true,
-  "phone": "0301XXXXXXX",
-  "isRegistered": false
-}
-```
-
-There must be **no `devCode`** field.
-
-Direct test from PowerShell:
+Direct API test from PowerShell:
 
 ```powershell
 $API_URL = "https://zaraiconnect-api-xxxxxxxx.a.run.app"
 
 Invoke-RestMethod `
-  -Uri "$API_URL/api/auth/otp/request" `
+  -Uri "$API_URL/api/auth/login" `
   -Method Post `
   -ContentType "application/json" `
-  -Body '{"phone":"0301XXXXXXX"}'
+  -Body '{"identifier":"you@example.com","password":"your-password"}'
 ```
 
-Then check the SMS on the phone and verify in the app.
+A successful response contains a JWT `token` and a `user` object. No SMS code or `devCode` is involved.
 
 ---
 
@@ -253,8 +232,6 @@ The script sets these plain environment variables on Cloud Run:
 NODE_ENV=production
 PORT=5000
 SEED=false
-OTP_PROVIDER=verify
-OTP_EXPOSE=false
 ML_SERVICE_URL=https://zaraiconnect-ml-xxxxxxxx.a.run.app
 PUBLIC_URL=https://zaraiconnect-api-xxxxxxxx.a.run.app
 CORS_ORIGIN=https://your-app.vercel.app
@@ -265,9 +242,6 @@ These are stored in Google Secret Manager, not in the repo:
 ```env
 MONGO_URI
 JWT_SECRET
-TWILIO_ACCOUNT_SID
-TWILIO_AUTH_TOKEN
-TWILIO_VERIFY_SERVICE_SID
 ```
 
 The ML service needs no environment variables.

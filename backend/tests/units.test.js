@@ -3,7 +3,7 @@ const { describe, test, before, after } = require('node:test');
 const { expect } = require('expect');
 const { buildAdvisories } = require('../src/services/weather');
 const { classify } = require('../src/services/voice/nlu');
-const { normalizePhone, normalizeCnic } = require('../src/utils/http');
+const { normalizePhone } = require('../src/utils/http');
 const { TREATMENTS } = require('../src/data/treatments');
 const labels = require('../../ml-service/labels.json');
 
@@ -75,11 +75,6 @@ describe('validation helpers', () => {
     expect(normalizePhone('+92 300 1234567')).toBe('03001234567');
     expect(normalizePhone('3001234567')).toBe('03001234567');
     expect(normalizePhone('0421234567')).toBeNull();
-  });
-  test('CNIC', () => {
-    expect(normalizeCnic('37101-1234567-1')).toBe('3710112345671');
-    expect(normalizeCnic('12345')).toBeNull();
-    expect(normalizeCnic('9710112345671')).toBeNull();
   });
 });
 

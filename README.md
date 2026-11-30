@@ -22,7 +22,7 @@ ml-service/  Python FastAPI: MobileNetV2 disease CNN + XGBoost / Random Forest p
 
 | # | Module | Backend | Mobile | Notes |
 |---|--------|---------|--------|-------|
-| 1 | Marketplace + OTP/CNIC registration | `routes/auth.js`, `routes/listings.js` | `login.js`, `(tabs)/market.js`, `listing/new.js` | OTP by SMS (Twilio) or shown in-app in dev |
+| 1 | Marketplace + email/username registration | `routes/auth.js`, `routes/listings.js` | `login.js`, `(tabs)/market.js`, `listing/new.js` | Email + password + unique username; phone optional for contact |
 | 2 | CNN disease detection + fertilizer advice | `routes/ai.js`, `data/treatments.js` | `disease.js` | MobileNetV2 transfer learning in `ml-service/training/train_disease.py` |
 | 3 | ML price prediction | `routes/ai.js` → ml-service | `price.js`, AI price on every listing | RF vs XGBoost compared, best saved |
 | 4 | Weather + farm advisories | `services/weather.js` | `weather.js`, home card | 7-day forecast; spray/frost/heat/rain/fungal rules |
@@ -41,8 +41,8 @@ Prerequisites: Node 20+, Python 3.11, and **Expo Go** on an Android or iPhone th
 cd ml-service
 py -3.11 -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python training\generate_synthetic_prices.py   # demo price data (see "Price data" below)
-.venv\Scripts\python training\train_price.py
+.venv\Scripts\python training\prepare_amis_prices.py   # real AMIS prices (see "Price data" below)
+.venv\Scripts\python training\train_price.py --data data\prices.csv --source real
 .venv\Scripts\python -m uvicorn app:app --host 0.0.0.0 --port 8000
 ```
 
@@ -64,15 +64,15 @@ npx expo start
 Scan the QR code with Expo Go. The app finds the backend at `http://<laptop-ip>:5000` automatically. If the phone can't connect, allow **Node.js** through Windows Firewall on private networks, or set `EXPO_PUBLIC_API_URL=http://<laptop-ip>:5000` in `mobile/.env`.
 
 ### Demo accounts
-Locally, the OTP is printed in the backend terminal (`OTP_PROVIDER=console`). In the cloud it is delivered by SMS through Twilio Verify; the app never shows the code.
+All accounts use the password **`zaraiconnect`** (change it with `SEED_PASSWORD` before seeding). Sign in with the email **or** the username; no SMS code is needed. The phone numbers below are optional contact details only.
 
-| Role | Phone | Name |
-|------|-------|------|
-| Admin | 03000000000 | Admin |
-| Farmer | 03011111111 | Muhammad Aslam (Attock) |
-| Farmer | 03022222222 | Ghulam Rasool (Multan) |
-| Buyer | 03033333333 | Ali Traders |
-| Buyer | 03044444444 | Lahore Flour Mills |
+| Role | Email | Username | Name |
+|------|-------|----------|------|
+| Admin | admin@zaraiconnect.pk | admin | Admin |
+| Farmer | aslam@zaraiconnect.pk | aslam | Muhammad Aslam (Attock) |
+| Farmer | ghulam@zaraiconnect.pk | ghulam | Ghulam Rasool (Multan) |
+| Buyer | ali@zaraiconnect.pk | alitraders | Ali Traders |
+| Buyer | mills@zaraiconnect.pk | flourmills | Lahore Flour Mills |
 
 Demo flow: log in as a buyer and bid on a listing. Log in as that farmer on a second phone and watch the bid arrive live, then accept it. The buyer pays into escrow, the farmer marks the order delivered (with a photo), and the buyer confirms or raises a dispute.
 
@@ -90,7 +90,7 @@ If you later deploy the frontend to Vercel, the backend also needs a public HTTP
 
 ## Deploy to the cloud
 
-**Recommended free option (no credit card):** Firebase Hosting for the frontend, Render free for the backend, Hugging Face Spaces free for ML, MongoDB Atlas M0, and Twilio trial for OTP SMS. Follow [docs/FREE-DEPLOYMENT.md](docs/FREE-DEPLOYMENT.md).
+**Recommended free option (no credit card):** Firebase Hosting for the frontend, Render free for the backend, Hugging Face Spaces free for ML, and MongoDB Atlas M0. Follow [docs/FREE-DEPLOYMENT.md](docs/FREE-DEPLOYMENT.md).
 
 Paid option: [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md) deploys the backend and ML to Render using `render.yaml`. Cloud Run scripts also exist in [docs/CLOUD-RUN-DEPLOYMENT.md](docs/CLOUD-RUN-DEPLOYMENT.md), but Cloud Run requires billing.
 
@@ -116,19 +116,22 @@ A model for rice, maize and cotton (10 classes, 91.8 % test accuracy) is include
 
 ## Price data
 
-`training/generate_synthetic_prices.py` generates **synthetic** mandi prices (inflation, harvest seasonality, regional differences, grades, bulk discounts, supply shocks) so the pipeline runs end to end. The current model (XGBoost, MAE ≈ PKR 383/maund, MAPE ≈ 7.2% vs Random Forest 7.5%) is trained on that data. The API and app label it as demo data.
+The shipped model is trained on **real AMIS Punjab mandi prices**, not synthetic data. A public, MIT-licensed mirror of the government price reports provides 86,815 usable observations across 20 Punjab markets and six crops (wheat, rice IRRI, maize, potato, onion, tomato) from January 2023 to July 2026. Prices were converted from PKR/100 kg to PKR/40 kg maund and flagged outliers were removed. Random Forest won the comparison: **MAE PKR 268/maund, MAPE 9.7 %, R² 0.90** (XGBoost: PKR 282, 10.1 %). This is a fair-price estimate for a known crop, market and month — not a forecast of next month's price; [docs/PRICE-DATA.md](docs/PRICE-DATA.md) records the harder time-split result and all caveats.
 
-**Before your final evaluation, replace it with real prices.** AMIS Punjab (amis.pk) publishes daily mandi prices; note that APCOM is now the Agricultural Policy Institute. Export the records to CSV and convert them:
+Cotton and A/B/C grades have no matching AMIS fair-quality price history, so the API returns a clear "no real data" error instead of guessing. The grade selector remains for listings but does not change the AMIS-based estimate.
+
+To rebuild the data and model:
 ```powershell
-.venv\Scripts\python training\prepare_price_data.py amis.csv --col-date Date --col-crop Commodity --col-district City --col-price-min Min --col-price-max Max --price-unit-kg 100
-.venv\Scripts\python training\train_price.py --source real
+.venv\Scripts\python training\prepare_amis_prices.py
+.venv\Scripts\python training\train_price.py --data data\prices.csv --source real
 ```
+`prepare_amis_prices.py` downloads a pinned public mirror of the AMIS reports and verifies its SHA-256. `generate_synthetic_prices.py` remains only as a pipeline smoke test.
 
 ## Optional integrations (all degrade gracefully)
 
 | Feature | Without keys | To enable (`backend/.env`) |
 |---------|--------------|----------------------------|
-| OTP SMS | Code printed in server log + shown in app | `TWILIO_*` |
+| Login | Email + username + password, fully local | `SEED_PASSWORD` sets the seeded demo password |
 | Weather | Open-Meteo (free, 7-day) | `OPENWEATHER_API_KEY` (One Call 3.0) |
 | Voice input | Type questions in the KisaanAwaaz panel | Google service account JSON in `GOOGLE_APPLICATION_CREDENTIALS` with Speech-to-Text enabled |
 | Voice output | Phone's own TTS (`expo-speech`, ur-PK) | Same credentials + Text-to-Speech API |
@@ -138,14 +141,14 @@ A model for rice, maize and cotton (10 classes, 91.8 % test accuracy) is include
 ## Tests
 
 ```powershell
-cd backend;    npm test                      # 38 tests: auth, listings, bidding, escrow, dispute rules, weather rules, Urdu NLU
+cd backend;    npm test                      # 38 tests: email/username auth, listings, bidding, escrow, dispute rules, weather rules, Urdu NLU
 cd ml-service; .venv\Scripts\python -m pytest # 7 tests: API, price model sanity, disease inference pipeline
 cd mobile;     npx expo lint
 ```
 
 ## Project status and what is left
 
-The UI was redesigned in November 2026 ([docs/UI-DIRECTION.md](docs/UI-DIRECTION.md), screenshots in [docs/ui-review/](docs/ui-review/), notes in [HANDOVER-UI.md](HANDOVER-UI.md)). Remaining work to match the proposal: add wheat to the disease model, use real price data, review the treatment advice, add Google voice credentials, host permanently. Steps are in [docs/PRODUCTION-CHECKLIST.md](docs/PRODUCTION-CHECKLIST.md); the full list of differences is in [docs/DIFFERENCES-FROM-PROPOSAL.md](docs/DIFFERENCES-FROM-PROPOSAL.md); the advice review sheet is [docs/TREATMENT-REVIEW.md](docs/TREATMENT-REVIEW.md).
+The UI was redesigned in November 2026 ([docs/UI-DIRECTION.md](docs/UI-DIRECTION.md), screenshots in [docs/ui-review/](docs/ui-review/), notes in [HANDOVER-UI.md](HANDOVER-UI.md)). Remaining work to match the proposal: add wheat to the disease model, review the treatment advice, add Google voice credentials, host permanently. Steps are in [docs/PRODUCTION-CHECKLIST.md](docs/PRODUCTION-CHECKLIST.md); the full list of differences is in [docs/DIFFERENCES-FROM-PROPOSAL.md](docs/DIFFERENCES-FROM-PROPOSAL.md); the advice review sheet is [docs/TREATMENT-REVIEW.md](docs/TREATMENT-REVIEW.md).
 
 ## Differences from the proposal (worth mentioning in your report)
 
@@ -153,7 +156,7 @@ Short version; the full table is in [docs/DIFFERENCES-FROM-PROPOSAL.md](docs/DIF
 
 - **Real-time layer:** Socket.IO on the Node server instead of Firebase Firestore. This keeps a single database (MongoDB), and bids still arrive instantly.
 - **Payments:** EasyPaisa/JazzCash need a registered merchant account and a licensed escrow partner, so `services/payments.js` is a sandbox adapter with the same interface a real gateway would implement. No real money moves.
-- **CNIC:** NADRA Verisys is a paid government service, so CNIC is checked for format and uniqueness only.
+- **Identity:** Phone OTP and CNIC checks were removed at your request. Accounts use email + username + a bcrypt-hashed password; the phone number is optional and only used for contact after a trade. NADRA Verisys is not integrated.
 - **Disease advice:** `backend/src/data/treatments.js` is a draft compiled from common extension guidance (`reviewed: false`). Have each entry checked against NARC / Punjab Agriculture Department guidance before your demo.
 - **Disease crops:** wheat, rice and cotton need datasets beyond PlantVillage (see above).
 

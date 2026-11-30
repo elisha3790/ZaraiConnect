@@ -1,7 +1,7 @@
-/* Phone + OTP login. New numbers also complete registration (name, CNIC, role, district) on this screen. */
+/* Email + username/password login. Registration also takes a name, role, district and optional contact number. */
 import { useState } from 'react';
-import { Button, Card, Icon, Input, Row, Screen, Select, Txt } from '../components/ui';
 import { Pressable, View } from 'react-native';
+import { Button, Icon, Input, Row, Screen, Segmented, Select, Txt } from '../components/ui';
 import { LogoMark } from '../components/Mark';
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
@@ -9,11 +9,6 @@ import { getPosition } from '../hooks';
 import { useI18n } from '../i18n';
 import { colors, radius } from '../theme';
 import { notify } from '../dialogs';
-
-const formatCnic = (v) => {
-  const d = v.replace(/\D/g, '').slice(0, 13);
-  return [d.slice(0, 5), d.slice(5, 12), d.slice(12)].filter(Boolean).join('-');
-};
 
 function Header({ title, sub }) {
   const { lang } = useI18n();
@@ -29,41 +24,47 @@ function Header({ title, sub }) {
 export default function Login() {
   const { t, lang } = useI18n();
   const { login, districtOptions } = useApp();
-  const [step, setStep] = useState('phone');
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
-  const [devCode, setDevCode] = useState(null);
-  const [isRegistered, setIsRegistered] = useState(true);
-  const [form, setForm] = useState({ name: '', cnic: '', role: 'farmer', district: 'attock' });
+  const [mode, setMode] = useState('login'); // 'login' | 'register'
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [form, setForm] = useState({
+    username: '',
+    name: '',
+    email: '',
+    password: '',
+    phone: '',
+    role: 'farmer',
+    district: 'attock',
+  });
   const [gps, setGps] = useState(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState({});
 
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
 
-  async function requestCode() {
-    setBusy(true);
+  function switchMode(next) {
+    setMode(next);
     setErrors({});
-    try {
-      const r = await api.post('/auth/otp/request', { phone });
-      setPhone(r.phone);
-      setIsRegistered(r.isRegistered);
-      setDevCode(r.devCode || null);
-      setStep('code');
-    } catch (e) {
-      setErrors({ phone: e.message });
-    } finally {
-      setBusy(false);
-    }
   }
 
-  async function verify() {
+  async function submit() {
     setBusy(true);
     setErrors({});
     try {
-      const body = { phone, code };
-      if (!isRegistered) Object.assign(body, form, gps ? { lat: gps.lat, lng: gps.lng } : {}, { language: lang });
-      const r = await api.post('/auth/otp/verify', body);
+      if (mode === 'login') {
+        const r = await api.post('/auth/login', { identifier, password });
+        await login(r.token, r.user);
+        return;
+      }
+
+      const { phone, ...registration } = form;
+      const body = {
+        ...registration,
+        ...(phone ? { phone } : {}),
+        ...(gps ? { lat: gps.lat, lng: gps.lng } : {}),
+        language: lang,
+      };
+      const r = await api.post('/auth/register', body);
       await login(r.token, r.user);
     } catch (e) {
       if (e.details) setErrors(Object.fromEntries(e.details.map((d) => [d.field, d.message])));
@@ -73,50 +74,103 @@ export default function Login() {
     }
   }
 
-  if (step === 'phone') {
-    return (
-      <Screen>
-        <Header title={t('appName')} sub={t('tagline')} />
-        <Input label={t('phone')} value={phone} onChangeText={setPhone} placeholder={t('phoneHint')} keyboardType="phone-pad" error={errors.phone} autoFocus />
-        <Button title={t('sendCode')} icon="message-text-outline" onPress={requestCode} loading={busy} disabled={phone.replace(/\D/g, '').length < 10} />
-      </Screen>
-    );
-  }
-
   return (
     <Screen>
-      <Header title={t('code')} sub={t('enterCode', { phone })} />
-      {devCode ? (
-        <Card tone="warn">
-          <Row style={{ gap: 10 }}>
-            <Icon name="information-outline" size={22} color={colors.amber} />
-            <Txt weight="semibold" color={colors.amber} style={{ flex: 1 }}>{t('devCode', { code: devCode })}</Txt>
-          </Row>
-        </Card>
-      ) : null}
-      <Input
-        label={t('code')}
-        value={code}
-        onChangeText={setCode}
-        keyboardType="number-pad"
-        maxLength={6}
-        error={errors.code}
-        style={{ fontFamily: 'Display-700', fontSize: 28, letterSpacing: 8 }}
+      <Header
+        title={mode === 'login' ? t('signIn') : t('newAccount')}
+        sub={mode === 'login' ? t('signInSub') : t('createAccountSub')}
+      />
+      <Segmented
+        value={mode}
+        onChange={switchMode}
+        options={[
+          { value: 'login', label: t('signIn') },
+          { value: 'register', label: t('createAccount') },
+        ]}
+        style={{ marginBottom: 20 }}
       />
 
-      {!isRegistered ? (
+      {mode === 'login' ? (
         <>
-          <Txt variant="heading" style={{ marginTop: 8, marginBottom: 12 }}>{t('newAccount')}</Txt>
+          <Input
+            label={t('emailOrUsername')}
+            value={identifier}
+            onChangeText={setIdentifier}
+            placeholder={t('emailHint')}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            error={errors.identifier}
+            autoFocus
+          />
+          <Input
+            label={t('password')}
+            value={password}
+            onChangeText={setPassword}
+            placeholder={t('passwordHint')}
+            secureTextEntry
+            keyboardType="default"
+            autoCapitalize="none"
+            error={errors.password}
+          />
+          <Button
+            title={t('signIn')}
+            icon="login"
+            onPress={submit}
+            loading={busy}
+            disabled={!identifier.trim() || !password}
+          />
+          <Button
+            title={t('noAccount')}
+            icon="account-plus-outline"
+            variant="ghost"
+            onPress={() => switchMode('register')}
+            style={{ marginTop: 8 }}
+          />
+        </>
+      ) : (
+        <>
+          <Input
+            label={t('username')}
+            value={form.username}
+            onChangeText={set('username')}
+            placeholder={t('usernameHint')}
+            keyboardType="default"
+            autoCapitalize="none"
+            autoCorrect={false}
+            error={errors.username}
+          />
           <Input label={t('name')} value={form.name} onChangeText={set('name')} error={errors.name} />
           <Input
-            label={t('cnic')}
-            value={form.cnic}
-            onChangeText={(v) => set('cnic')(formatCnic(v))}
-            placeholder="37101-1234567-1"
-            keyboardType="number-pad"
-            error={errors.cnic}
+            label={t('email')}
+            value={form.email}
+            onChangeText={set('email')}
+            placeholder={t('emailHint')}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            error={errors.email}
           />
-          <Txt weight="semibold" size={14} style={{ marginBottom: 8 }}>{t('iAm')}</Txt>
+          <Input
+            label={t('password')}
+            value={form.password}
+            onChangeText={set('password')}
+            placeholder={t('passwordHint')}
+            secureTextEntry
+            keyboardType="default"
+            autoCapitalize="none"
+            error={errors.password}
+          />
+          <Input
+            label={t('phone')}
+            value={form.phone}
+            onChangeText={set('phone')}
+            placeholder={t('phoneHint')}
+            keyboardType="phone-pad"
+            error={errors.phone}
+          />
+
+          <Txt weight="semibold" size={14} style={{ marginBottom: 8, marginTop: 4 }}>{t('iAm')}</Txt>
           <Row style={{ gap: 10, marginBottom: 16, alignItems: 'stretch' }}>
             {[
               ['farmer', 'barley'],
@@ -138,7 +192,7 @@ export default function Login() {
             })}
           </Row>
           <Select label={t('district')} value={form.district} options={districtOptions} onChange={set('district')} error={errors.district} />
-          <Row style={{ marginBottom: 12 }}>
+          <Row style={{ marginBottom: 12, marginTop: 12 }}>
             <Button
               small
               variant={gps ? 'tonal' : 'secondary'}
@@ -147,11 +201,23 @@ export default function Login() {
               onPress={async () => setGps(await getPosition())}
             />
           </Row>
-        </>
-      ) : null}
 
-      <Button title={t('verify')} icon="check-circle-outline" onPress={verify} loading={busy} disabled={code.length !== 6} />
-      <Button title={t('resend')} variant="ghost" onPress={requestCode} disabled={busy} />
+          <Button
+            title={t('createAccount')}
+            icon="account-plus-outline"
+            onPress={submit}
+            loading={busy}
+            disabled={!form.username || !form.name || !form.email || !form.password}
+          />
+          <Button
+            title={t('haveAccount')}
+            icon="login"
+            variant="ghost"
+            onPress={() => switchMode('login')}
+            style={{ marginTop: 8 }}
+          />
+        </>
+      )}
     </Screen>
   );
 }

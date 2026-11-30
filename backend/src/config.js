@@ -13,20 +13,6 @@ module.exports = {
   // Comma-separated frontend origins. Empty allows any origin (local development).
   corsOrigins: (env.CORS_ORIGIN || '').split(',').map((o) => o.trim()).filter(Boolean),
 
-  otp: {
-    // verify = Twilio Verify (recommended), sms = Twilio Messaging with our own code,
-    // console = print in the server log (local development only).
-    provider: env.OTP_PROVIDER || (env.NODE_ENV === 'production' ? (env.TWILIO_VERIFY_SERVICE_SID ? 'verify' : 'sms') : 'console'),
-    // Local-only convenience: OTP_EXPOSE=true shows the code in the web app.
-    // Production can never expose it, even if the flag is set by mistake.
-    exposeInResponse: env.OTP_EXPOSE === 'true' && env.NODE_ENV !== 'production',
-    ttlMinutes: 5,
-    twilioSid: env.TWILIO_ACCOUNT_SID || '',
-    twilioToken: env.TWILIO_AUTH_TOKEN || '',
-    twilioFrom: env.TWILIO_FROM || '',
-    verifyServiceSid: env.TWILIO_VERIFY_SERVICE_SID || '',
-  },
-
   weather: {
     openWeatherKey: env.OPENWEATHER_API_KEY || '', // empty => Open-Meteo (free, no key)
   },

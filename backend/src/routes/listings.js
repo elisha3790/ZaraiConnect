@@ -9,7 +9,7 @@ const ml = require('../services/mlClient');
 const { notify } = require('../services/notify');
 const { emitToListing, emitToUser } = require('../socket');
 
-const FARMER_FIELDS = 'name district createdAt';
+const FARMER_FIELDS = 'name username email district createdAt';
 
 function serialize(listing, viewer) {
   const l = listing.toObject ? listing.toObject() : listing;
