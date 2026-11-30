@@ -1,0 +1,47 @@
+# Render Blueprint for ZaraiConnect (backend API + ML service).
+# NOT YET DEPLOYED: written from the Dockerfiles and config.js, never run on Render.
+# See docs/PRODUCTION-CHECKLIST.md for the steps and the values you must supply.
+#
+# Secrets use `sync: false`: Render asks for them in the dashboard, they are never stored in this repo.
+services:
+  - type: web
+    name: zaraiconnect-ml
+    runtime: docker
+    dockerfilePath: ./ml-service/Dockerfile
+    dockerContext: ./ml-service
+    plan: starter            # TensorFlow needs more than the free 512 MB
+    healthCheckPath: /health
+
+  - type: web
+    name: zaraiconnect-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI          # MongoDB Atlas connection string
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ML_SERVICE_URL     # public https URL of the zaraiconnect-ml service above
+        sync: false
+      - key: PUBLIC_URL         # public https URL of this API
+        sync: false
+      - key: TWILIO_ACCOUNT_SID # OTP by SMS; without it nobody can log in when NODE_ENV=production
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM
+        sync: false
+      - key: GOOGLE_PROJECT_ID  # optional: KisaanAwaaz spoken Urdu
+        sync: false
+      - key: DIALOGFLOW_AGENT_ID
+        sync: false
+    # Uploaded photos are written to /app/uploads. Add a disk or move them to object storage before real use.
+    disk:
+      name: uploads
+      mountPath: /app/uploads
+      sizeGB: 1

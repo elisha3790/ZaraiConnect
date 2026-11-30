@@ -1,0 +1,84 @@
+# From demo to a real, working system
+
+The app, backend and ML service are built and tested. Five things stand between the demo and the proposal's promises. Each one below says what is already in the repo, what only the project owners can supply, and the exact steps. Nothing here was run on your behalf: no datasets were downloaded, no models trained, no accounts or keys created.
+
+| # | Task | In the repo | Needs from you |
+|---|---|---|---|
+| 1 | Disease model | **Trained for rice, maize, cotton (91.8 %)**, see [DISEASE-MODEL.md](DISEASE-MODEL.md). Wheat still missing. | A labelled wheat leaf dataset, real phone photos for an honest test |
+| 2 | Real price data | Converter script, retrain flag, honest "synthetic" labels | An AMIS / API (Agricultural Policy Institute) export |
+| 3 | Review treatment advice | [TREATMENT-REVIEW.md](TREATMENT-REVIEW.md) sheet, warning in the app | A person who can check NARC / Punjab Agriculture guidance |
+| 4 | Spoken Urdu (Google) | Full voice pipeline, intent setup script | A Google Cloud project and service-account key |
+| 5 | Permanent hosting | Dockerfiles, `docker-compose.yml`, [render.yaml](../render.yaml) | A Render (or other) account, MongoDB Atlas, Twilio for SMS |
+| 6 | Report the differences | [DIFFERENCES-FROM-PROPOSAL.md](DIFFERENCES-FROM-PROPOSAL.md) | Copy into the FYP report; update the numbers after 1 and 2 |
+
+## 1. Disease model (done for rice, maize, cotton; wheat is the open part)
+
+Status: trained 29 Nov 2026, 10 classes, 91.8 % test accuracy. Public datasets used and the limits are in [DISEASE-MODEL.md](DISEASE-MODEL.md). What is left: wheat (and rice `leaf_smut`/`healthy`, cotton `fusarium_wilt`), then a test on real field photos. The steps below are how to add them.
+
+The proposal's four crops are wheat, rice, maize and cotton. PlantVillage covers **maize only**, so you need three more public datasets. Check each dataset's licence before using it in a report. Suggested searches on Kaggle or Hugging Face: "wheat leaf disease" (rust, septoria, powdery mildew, smut), "rice leaf disease" (bacterial blight, brown spot, blast), "cotton leaf disease" (curl virus, bacterial blight, fusarium wilt), and PlantVillage for maize.
+
+On a Colab GPU runtime (about 20k images trains in minutes; on a laptop CPU it takes hours):
+
+```bash
+# upload or git clone the repo, then
+cd ml-service
+pip install -r requirements.txt
+python training/prepare_disease_data.py --crop maize  --src /content/PlantVillage
+python training/prepare_disease_data.py --crop wheat  --src /content/wheat
+python training/prepare_disease_data.py --crop rice   --src /content/rice
+python training/prepare_disease_data.py --crop cotton --src /content/cotton
+python training/train_disease.py --epochs 8 --fine-tune-epochs 8 --tflite
+```
+
+`prepare_disease_data.py` prints any folder names it could not match; add synonyms to `training/dataset_mapping.json` and rerun. Download `models/disease_model.keras`, `models/disease_labels.json` and `reports/disease_metrics.json` into `ml-service/`, then `POST /reload` (local) or redeploy (hosted).
+
+Done when: `reports/disease_metrics.json` shows the test accuracy, `curl -F file=@leaf.jpg -F crop=wheat http://localhost:8000/predict/disease` returns a label, and the app's Disease screen shows a diagnosis.
+
+Report honestly: lab-image test accuracy is not field accuracy. Take 20–50 phone photos of real leaves, test the model on them separately, and report both numbers. If you cannot reach 90 % on a crop, say so and show the confusion matrix.
+
+`.gitignore` excludes `*.tflite` only, so a trained `.keras` file would be committed. GitHub rejects files over 100 MB; MobileNetV2 is far smaller, but check the size first and use a GitHub release or object storage if it is large.
+
+## 2. Real price data
+
+1. Export daily mandi prices (crop, district, date, min/max price) from AMIS Punjab or the Agricultural Policy Institute (the former APCOM) to CSV. Confirm you are allowed to use the data in a report.
+2. Convert and retrain:
+   ```powershell
+   cd ml-service
+   .venv\Scripts\python training\prepare_price_data.py amis.csv --col-date Date --col-crop Commodity --col-district City --col-price-min Min --col-price-max Max --price-unit-kg 100
+   .venv\Scripts\python training\train_price.py --source real
+   ```
+3. Check `reports/price_metrics.json` now says `"data_source": "real"`. Quote those MAE and MAPE figures, not the synthetic ones. Restart the ML service.
+
+## 3. Review treatment advice
+
+Work through [TREATMENT-REVIEW.md](TREATMENT-REVIEW.md) row by row. Do not set `reviewed` to true without a named source per entry. Spraying advice affects real crops and people.
+
+## 4. Spoken Urdu with Google
+
+1. Create a Google Cloud project, enable Speech-to-Text, Text-to-Speech and Dialogflow CX, and create a service account with access to them.
+2. Put the JSON key **outside the repo** (it is a secret). Set `GOOGLE_APPLICATION_CREDENTIALS` to its path, plus `GOOGLE_PROJECT_ID`, `DIALOGFLOW_LOCATION` and `DIALOGFLOW_AGENT_ID` in `backend/.env`.
+3. `cd backend && npm run setup:dialogflow` to create the intents, then restart.
+4. Test by speaking Urdu into the KisaanAwaaz sheet on a real phone.
+
+On Render, upload the key as a Secret File and point the variable at `/etc/secrets/<name>.json`.
+
+## 5. Permanent hosting
+
+1. Create a free MongoDB Atlas cluster, allow the host's IP (or `0.0.0.0/0` for a demo), copy the connection string.
+2. On Render, "New → Blueprint" from this repo. It reads `render.yaml` and creates the ML service and the API. Fill the secrets it asks for (`MONGO_URI`, `ML_SERVICE_URL`, `PUBLIC_URL`, Twilio values).
+3. **Login in production needs SMS.** With `NODE_ENV=production` the OTP is no longer returned to the app, so without Twilio nobody can sign in. For a demo-only host, set `NODE_ENV` to `development` (the OTP appears on the login screen), and accept that this is not safe for real users.
+4. Set the web build's API address and redeploy it:
+   ```powershell
+   cd mobile
+   $env:EXPO_PUBLIC_API_URL = "https://<your-api>.onrender.com"
+   npx vercel build --prod
+   npx vercel deploy --prebuilt --prod --yes
+   ```
+5. Photos are saved to `/app/uploads`. `render.yaml` attaches a small disk; for real use move uploads to object storage.
+6. The `ml-service` image loads TensorFlow, which needs more memory than a free instance has. The blueprint asks for a paid "starter" plan.
+
+`render.yaml` was written from the Dockerfiles and `config.js` and has not been run. Expect to fix small things on the first deploy.
+
+## 6. Report
+
+Copy the structure of [DIFFERENCES-FROM-PROPOSAL.md](DIFFERENCES-FROM-PROPOSAL.md) into the FYP report, then edit the "Disease detection" and "Price prediction" sections with the measured numbers after steps 1 and 2.

@@ -1,0 +1,41 @@
+{
+  "name": "zaraiconnect-backend",
+  "version": "1.0.0",
+  "description": "ZaraiConnect REST + real-time API",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "seed": "node src/seed.js",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
+    "setup:dialogflow": "node scripts/setup-dialogflow.js",
+    "export:reference": "node scripts/export-reference.js"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "@google-cloud/dialogflow-cx": "^6.3.0",
+    "@google-cloud/speech": "^8.2.0",
+    "@google-cloud/text-to-speech": "^7.2.0",
+    "axios": "^1.20.0",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.8",
+    "express": "^5.3.0",
+    "ffmpeg-static": "^5.3.0",
+    "form-data": "^4.0.6",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongodb-memory-server": "^11.3.0",
+    "mongoose": "^9.11.2",
+    "morgan": "^1.12.1",
+    "multer": "^2.4.0",
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "expect": "^30.5.2",
+    "nodemon": "^3.1.14",
+    "supertest": "^7.3.1"
+  },
+  "private": true
+}

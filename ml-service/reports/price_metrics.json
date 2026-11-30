@@ -1,0 +1,21 @@
+{
+  "selected": "XGBoost",
+  "results": [
+    {
+      "model": "RandomForest",
+      "mae_pkr": 399.5547283294767,
+      "mape_percent": 7.535473792212753,
+      "r2": 0.975166179704156
+    },
+    {
+      "model": "XGBoost",
+      "mae_pkr": 382.66448974609375,
+      "mape_percent": 7.1803174912929535,
+      "r2": 0.9775739908218384
+    }
+  ],
+  "test_months": 12,
+  "data_source": "synthetic",
+  "train_rows": 118080,
+  "test_rows": 13120
+}

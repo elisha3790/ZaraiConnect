@@ -1,0 +1,7 @@
+{
+  "_comment": "Canonical disease classes. Folder names under data/disease/ must use these exact labels. Each maps to a treatment in backend/src/data/treatments.js.",
+  "wheat": ["wheat__brown_rust", "wheat__yellow_rust", "wheat__stem_rust", "wheat__septoria", "wheat__powdery_mildew", "wheat__loose_smut", "wheat__healthy"],
+  "rice": ["rice__bacterial_leaf_blight", "rice__brown_spot", "rice__leaf_blast", "rice__leaf_smut", "rice__healthy"],
+  "maize": ["maize__cercospora_leaf_spot", "maize__common_rust", "maize__northern_leaf_blight", "maize__healthy"],
+  "cotton": ["cotton__bacterial_blight", "cotton__leaf_curl_virus", "cotton__fusarium_wilt", "cotton__healthy"]
+}

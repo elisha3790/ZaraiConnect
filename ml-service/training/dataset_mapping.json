@@ -1,0 +1,31 @@
+{
+  "_comment": "Folder-name synonyms per crop. Source folder names are lower-cased, crop words removed and non-alphanumerics collapsed to '_' before matching.",
+  "maize": {
+    "maize__cercospora_leaf_spot": ["cercospora_leaf_spot_gray_leaf_spot", "cercospora_leaf_spot", "gray_leaf_spot", "grey_leaf_spot", "gls"],
+    "maize__common_rust": ["common_rust", "rust"],
+    "maize__northern_leaf_blight": ["northern_leaf_blight", "leaf_blight", "blight", "nlb"],
+    "maize__healthy": ["healthy"]
+  },
+  "wheat": {
+    "wheat__brown_rust": ["brown_rust", "leaf_rust"],
+    "wheat__yellow_rust": ["yellow_rust", "stripe_rust"],
+    "wheat__stem_rust": ["stem_rust", "black_rust"],
+    "wheat__septoria": ["septoria", "septoria_leaf_blotch", "leaf_blotch"],
+    "wheat__powdery_mildew": ["powdery_mildew", "mildew"],
+    "wheat__loose_smut": ["loose_smut", "smut"],
+    "wheat__healthy": ["healthy"]
+  },
+  "rice": {
+    "rice__bacterial_leaf_blight": ["bacterial_leaf_blight", "bacterial_blight", "blb", "bacterialblight"],
+    "rice__brown_spot": ["brown_spot", "brownspot"],
+    "rice__leaf_blast": ["leaf_blast", "blast", "leafblast"],
+    "rice__leaf_smut": ["leaf_smut"],
+    "rice__healthy": ["healthy"]
+  },
+  "cotton": {
+    "cotton__bacterial_blight": ["bacterial_blight"],
+    "cotton__leaf_curl_virus": ["curl_virus", "leaf_curl", "leaf_curl_virus", "clcv", "clcuv"],
+    "cotton__fusarium_wilt": ["fusarium_wilt", "wilt"],
+    "cotton__healthy": ["healthy", "fresh_leaf", "healthy_leaf"]
+  }
+}

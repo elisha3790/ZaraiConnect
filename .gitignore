@@ -1,0 +1,29 @@
+node_modules/
+.env
+*.log
+
+# backend
+backend/uploads/
+
+# ml-service
+ml-service/.venv/
+ml-service/data/
+__pycache__/
+.pytest_cache/
+ml-service/models/*.tflite
+
+# mobile
+mobile/.expo/
+mobile/dist/
+mobile/android/
+mobile/ios/
+tools/
+mobile/.vercel/
+.env.local
+.playwright-mcp/
+mobile/.claude/
+
+# local scratch files
+proc.txt
+temp.txt
+*.zip

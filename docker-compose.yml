@@ -1,0 +1,25 @@
+# Full stack: MongoDB + API + ML service.  docker compose up --build
+services:
+  mongo:
+    image: mongo:8
+    volumes: [mongo-data:/data/db]
+    ports: ["27017:27017"]
+
+  ml:
+    build: ./ml-service
+    ports: ["8000:8000"]
+
+  api:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      MONGO_URI: mongodb://mongo:27017/zaraiconnect
+      ML_SERVICE_URL: http://ml:8000
+      SEED: "true"
+    volumes: [uploads:/app/uploads]
+    ports: ["5000:5000"]
+    depends_on: [mongo, ml]
+
+volumes:
+  mongo-data:
+  uploads:
