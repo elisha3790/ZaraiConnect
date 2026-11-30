@@ -90,9 +90,9 @@ If you later deploy the frontend to Vercel, the backend also needs a public HTTP
 
 ## Deploy to the cloud
 
-Recommended: deploy the backend and ML service to **Google Cloud Run in your Firebase/GCP project** using [scripts/deploy-cloud-run.ps1](scripts/deploy-cloud-run.ps1) and follow [docs/CLOUD-RUN-DEPLOYMENT.md](docs/CLOUD-RUN-DEPLOYMENT.md). It covers MongoDB Atlas, Twilio Verify, Secret Manager, and the Vercel frontend with `EXPO_PUBLIC_API_URL`.
+**Recommended free option (no credit card):** Firebase Hosting for the frontend, Render free for the backend, Hugging Face Spaces free for ML, MongoDB Atlas M0, and Twilio trial for OTP SMS. Follow [docs/FREE-DEPLOYMENT.md](docs/FREE-DEPLOYMENT.md).
 
-Alternative: [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md) deploys the same services to Render using `render.yaml`.
+Paid option: [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md) deploys the backend and ML to Render using `render.yaml`. Cloud Run scripts also exist in [docs/CLOUD-RUN-DEPLOYMENT.md](docs/CLOUD-RUN-DEPLOYMENT.md), but Cloud Run requires billing.
 
 ## Training the disease model
 

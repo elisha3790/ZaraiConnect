@@ -1,4 +1,6 @@
-# Deploy ZaraiConnect to Firebase/GCP Cloud Run (recommended)
+# Deploy ZaraiConnect to Firebase/GCP Cloud Run
+
+> **Cloud Run requires billing even though it has a free monthly allowance.** If you have no card, use [FREE-DEPLOYMENT.md](FREE-DEPLOYMENT.md) instead: Firebase Hosting + Render free + Hugging Face Spaces.
 
 Firebase Functions are not suitable for this project because the backend uses Express + Socket.IO and the ML service uses TensorFlow. Use **Google Cloud Run** inside the same Firebase/GCP project.
 

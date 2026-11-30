@@ -26,3 +26,4 @@ mobile/.claude/
 proc.txt
 temp.txt
 *.zip
+.deploy/

@@ -8,7 +8,7 @@ The app, backend and ML service are built and tested. Five things stand between 
 | 2 | Real price data | Converter script, retrain flag, honest "synthetic" labels | An AMIS / API (Agricultural Policy Institute) export |
 | 3 | Review treatment advice | [TREATMENT-REVIEW.md](TREATMENT-REVIEW.md) sheet, warning in the app | A person who can check NARC / Punjab Agriculture guidance |
 | 4 | Spoken Urdu (Google) | Full voice pipeline, intent setup script | A Google Cloud project and service-account key |
-| 5 | Permanent hosting | Dockerfiles, `docker-compose.yml`, [deploy-cloud-run.ps1](../scripts/deploy-cloud-run.ps1), [CLOUD-RUN-DEPLOYMENT.md](CLOUD-RUN-DEPLOYMENT.md), [render.yaml](../render.yaml) | A Firebase/GCP project with billing, MongoDB Atlas, Twilio Verify credentials, a Vercel account |
+| 5 | Permanent hosting | [FREE-DEPLOYMENT.md](FREE-DEPLOYMENT.md), [prepare-ml-space.ps1](../scripts/prepare-ml-space.ps1), [deploy-free-frontend.ps1](../scripts/deploy-free-frontend.ps1), [render.free.yaml](../render.free.yaml) | Free Render account, Hugging Face account, MongoDB Atlas, Twilio trial, Firebase login |
 | 6 | Report the differences | [DIFFERENCES-FROM-PROPOSAL.md](DIFFERENCES-FROM-PROPOSAL.md) | Copy into the FYP report; update the numbers after 1 and 2 |
 
 ## 1. Disease model (done for rice, maize, cotton; wheat is the open part)
@@ -64,16 +64,17 @@ On Render, upload the key as a Secret File and point the variable at `/etc/secre
 
 ## 5. Permanent hosting
 
-Recommended: **Google Cloud Run in the Firebase/GCP project**. Follow [CLOUD-RUN-DEPLOYMENT.md](CLOUD-RUN-DEPLOYMENT.md), or run:
+Recommended free option: **Firebase Hosting + Render free + Hugging Face Spaces**. Follow [FREE-DEPLOYMENT.md](FREE-DEPLOYMENT.md). Short version:
 
 ```powershell
 cd "D:\Study\FYP 2"
-.\scripts\deploy-cloud-run.ps1 -ProjectId "YOUR_FIREBASE_PROJECT_ID" -Region "asia-south1"
+.\scripts\prepare-ml-space.ps1
+# Upload .deploy\ml-space to a free Hugging Face Docker Space.
+# Create the backend on Render free using render.free.yaml values.
+.\scripts\deploy-free-frontend.ps1 -ApiUrl "https://zaraiconnect-api.onrender.com"
 ```
 
-The script stores `MONGO_URI`, `JWT_SECRET`, and Twilio values in Secret Manager, deploys both containers, prints their URLs, and checks health endpoints. Then deploy the Vercel frontend with `EXPO_PUBLIC_API_URL=<API_URL>` and rerun the script with `-FrontendUrl` to set CORS.
-
-Alternative: Render. Full instructions are in [CLOUD-DEPLOYMENT.md](CLOUD-DEPLOYMENT.md). Summary:
+Alternative paid option: Google Cloud Run requires billing; see [CLOUD-RUN-DEPLOYMENT.md](CLOUD-RUN-DEPLOYMENT.md). Another paid option is Render for both services; see [CLOUD-DEPLOYMENT.md](CLOUD-DEPLOYMENT.md). Summary:
 
 1. Create a free MongoDB Atlas cluster, allow the host's IP (or `0.0.0.0/0` for a demo), copy the connection string.
 2. On Render, "New → Blueprint" from this repo. It reads `render.yaml` and creates the ML service and the API. Fill the secrets it asks for (`MONGO_URI`, `ML_SERVICE_URL`, `PUBLIC_URL`, Twilio values).

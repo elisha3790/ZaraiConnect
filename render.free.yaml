@@ -1,0 +1,46 @@
+# Free Render configuration reference for the backend API only.
+# The ML service runs free on Hugging Face Spaces (see docs/FREE-DEPLOYMENT.md).
+#
+# In the Render dashboard you can either create a normal Web Service manually using
+# these values, or rename this file to render.yaml and create a Blueprint.
+services:
+  - type: web
+    name: zaraiconnect-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: SEED
+        value: false
+      - key: MONGO_URI          # MongoDB Atlas URI from backend/.env
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ML_SERVICE_URL     # https://USERNAME-zaraiconnect-ml.hf.space
+        sync: false
+      - key: PUBLIC_URL         # https://zaraiconnect-api.onrender.com
+        sync: false
+      - key: CORS_ORIGIN        # https://zaraiconnect-13e2f.web.app
+        sync: false
+      - key: OTP_PROVIDER
+        value: verify
+      - key: OTP_EXPOSE
+        value: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_VERIFY_SERVICE_SID
+        sync: false
+      - key: TWILIO_FROM
+        sync: false
+      - key: GOOGLE_PROJECT_ID
+        sync: false
+      - key: DIALOGFLOW_AGENT_ID
+        sync: false
