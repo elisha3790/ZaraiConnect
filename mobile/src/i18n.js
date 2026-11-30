@@ -9,6 +9,7 @@ const STRINGS = {
   phoneHint: { en: '03XX XXXXXXX', ur: '03XX XXXXXXX' },
   sendCode: { en: 'Send code', ur: 'کوڈ بھیجیں' },
   enterCode: { en: 'Enter the 6-digit code sent to {phone}', ur: '{phone} پر بھیجا گیا 6 ہندسوں کا کوڈ درج کریں' },
+  devCode: { en: 'Development code: {code}', ur: 'ڈیولپمنٹ کوڈ: {code}' },
   code: { en: 'Code', ur: 'کوڈ' },
   verify: { en: 'Verify', ur: 'تصدیق کریں' },
   resend: { en: 'Resend code', ur: 'دوبارہ کوڈ بھیجیں' },

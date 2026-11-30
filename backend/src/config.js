@@ -17,8 +17,9 @@ module.exports = {
     // verify = Twilio Verify (recommended), sms = Twilio Messaging with our own code,
     // console = print in the server log (local development only).
     provider: env.OTP_PROVIDER || (env.NODE_ENV === 'production' ? (env.TWILIO_VERIFY_SERVICE_SID ? 'verify' : 'sms') : 'console'),
-    // Never show a code in the browser. Only automated tests read it from the API response.
-    exposeInResponse: env.NODE_ENV === 'test' && env.OTP_EXPOSE !== 'false',
+    // Local-only convenience: OTP_EXPOSE=true shows the code in the web app.
+    // Production can never expose it, even if the flag is set by mistake.
+    exposeInResponse: env.OTP_EXPOSE === 'true' && env.NODE_ENV !== 'production',
     ttlMinutes: 5,
     twilioSid: env.TWILIO_ACCOUNT_SID || '',
     twilioToken: env.TWILIO_AUTH_TOKEN || '',
