@@ -28,7 +28,7 @@ With no `MONGO_URI`, the backend starts an in-memory MongoDB and seeds demo user
 | Disease detection (MobileNetV2) | Trained on rice, maize and cotton (10 classes, 91.8 % test accuracy, optimistic: see [docs/DISEASE-MODEL.md](docs/DISEASE-MODEL.md)). **Wheat has no model yet.** |
 | KisaanAwaaz voice assistant | Typed questions work; spoken Urdu needs Google Cloud credentials |
 | Admin dashboard | Done |
-| Web version on Vercel | Live at https://zaraiconnect.vercel.app (Vercel project `zaraiconnect`, owner's account); backend reached via Cloudflare tunnel (`start-share.bat`) |
+| Web version | Runs locally at http://localhost:8081 via `start-dev.bat`; API and ML service also local, no tunnel |
 
 Tests: `backend` → `npm test` (38 pass) · `ml-service` → `pytest` (7 pass) · `mobile` → `npx expo lint` (clean).
 
@@ -49,10 +49,10 @@ Detailed steps for every item below: [docs/PRODUCTION-CHECKLIST.md](docs/PRODUCT
 - **Tests use Node's built-in runner, not Jest.** Jest's sandbox breaks the MongoDB 7 driver handshake.
 - **ESLint needs TypeScript 6**, not 7, because typescript-eslint doesn't support TS 7 yet.
 - **Expo Router:** in SDK 58, `Tabs` is imported from `expo-router/js-tabs`. Auth gating uses `Stack.Protected` in `src/app/_layout.js`.
-- **Web differences:** `NearbyMap.web.js`, `storage.js` (localStorage vs SecureStore) and `dialogs.js` (window.alert/confirm) exist because react-native-web lacks those APIs. The web app reads its backend URL from `?api=` in the link (see `src/config.js`).
+- **Web differences:** `NearbyMap.web.js`, `storage.js` (localStorage vs SecureStore) and `dialogs.js` (window.alert/confirm) exist because react-native-web lacks those APIs. The app reads its backend URL from `EXPO_PUBLIC_API_URL` or the local dev host (see `src/config.js`).
 - **Shared reference data:** crop and district IDs live in `backend/src/data/crops.js`; regenerate `ml-service/reference.json` with `npm run export:reference`.
 
 ## Accounts the owner holds
 
-- Vercel project `zaraiconnect` (redeploy: `cd mobile && npx vercel build --prod && npx vercel deploy --prebuilt --prod`). Ask the owner to add you to the team, or deploy to your own account.
+- No hosting account is required for the current setup; `start-dev.bat` runs everything locally. Vercel is only needed if the frontend is deployed later.
 - No other paid services are in use yet.

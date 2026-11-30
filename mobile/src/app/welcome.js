@@ -1,17 +1,14 @@
-import { useState } from 'react';
-import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Button, Row, Txt } from '../components/ui';
+import { Button, Txt } from '../components/ui';
 import { FieldRows, LogoMark } from '../components/Mark';
 import LangSwitch from '../components/LangSwitch';
-import { API_URL, clearWebApiUrl, setWebApiUrl } from '../config';
 import { useI18n } from '../i18n';
 import { colors, radius } from '../theme';
 
 export default function Welcome() {
   const { t, lang } = useI18n();
-  const [server, setServer] = useState(API_URL);
   return (
     <View style={styles.wrap}>
       <StatusBar style="light" />
@@ -43,17 +40,6 @@ export default function Welcome() {
             <Button title={t('continue')} icon={lang === 'ur' ? 'arrow-left' : 'arrow-right'} onPress={() => router.push('/login')} />
           </View>
 
-          {Platform.OS === 'web' ? (
-            // The website talks to a backend whose address can change (tunnel), so testers can update it here.
-            <View style={{ marginTop: 20 }}>
-              <Txt size={12} color={colors.canalSoft} style={{ marginBottom: 4 }}>Server</Txt>
-              <Row style={{ gap: 8 }}>
-                <TextInput value={server} onChangeText={setServer} autoCapitalize="none" accessibilityLabel="Server address" style={styles.server} />
-                <Button small variant="onDarkOutline" title="Set" onPress={() => setWebApiUrl(server)} disabled={!server || server === API_URL} />
-                <Button small variant="onDarkOutline" title="Reset" onPress={clearWebApiUrl} />
-              </Row>
-            </View>
-          ) : null}
         </View>
       </ScrollView>
     </View>
@@ -66,18 +52,4 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, padding: 24 },
   col: { flex: 1, width: '100%', maxWidth: 460, alignSelf: 'center' },
   panel: { backgroundColor: colors.slip, borderRadius: radius.lg, padding: 20 },
-  server: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 48,
-    backgroundColor: 'transparent',
-    borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderColor: colors.canalSoft,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    fontFamily: 'Sans-400',
-    color: colors.white,
-    ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : null),
-  },
 });

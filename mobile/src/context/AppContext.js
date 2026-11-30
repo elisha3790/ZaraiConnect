@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useEffectEvent, useM
 import { storage } from '../storage';
 import { io } from 'socket.io-client';
 import { api, setAuthToken, setUnauthorizedHandler } from '../api/client';
-import { getApiUrl } from '../config';
+import { API_URL } from '../config';
 import { I18nContext, translate } from '../i18n';
 
 const TOKEN_KEY = 'zc_token';
@@ -74,7 +74,7 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     if (!token) return undefined;
-    const socket = io(getApiUrl(), { auth: { token }, transports: ['websocket'] });
+    const socket = io(API_URL, { auth: { token }, transports: ['websocket'] });
     socketRef.current = socket;
     const dispatch = (event) => (payload) => (listeners.current.get(event) || new Set()).forEach((fn) => fn(payload));
     ['bid:new', 'bid:updated', 'order:updated', 'listing:updated', 'notification'].forEach((e) => socket.on(e, dispatch(e)));

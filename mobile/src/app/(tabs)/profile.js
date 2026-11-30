@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { api } from '../../api/client';
-import { getApiUrl } from '../../config';
+import { API_URL } from '../../config';
 import { useApp } from '../../context/AppContext';
 import { getPosition } from '../../hooks';
 import { useI18n } from '../../i18n';
@@ -92,7 +92,7 @@ export default function Profile() {
       <Button title={t('logout')} icon="logout" variant="secondary" onPress={logout} style={{ marginTop: 8 }} />
       <Row style={{ gap: 6, justifyContent: 'center', marginTop: 20 }}>
         <Icon name="server-network" size={14} color={colors.inkSoft} />
-        <Txt size={12} muted>{getApiUrl()}</Txt>
+        <Txt size={12} muted>{API_URL}</Txt>
       </Row>
     </Screen>
   );

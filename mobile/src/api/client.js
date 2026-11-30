@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { getApiUrl } from '../config';
+import { API_URL } from '../config';
 
 let authToken = null;
 let onUnauthorized = null;
@@ -35,14 +35,13 @@ async function request(method, path, { body, form, query, timeoutMs = 30000 } = 
     payload = JSON.stringify(body);
   }
 
-  const apiUrl = getApiUrl();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res;
   try {
-    res = await fetch(`${apiUrl}/api${path}${qs}`, { method, headers, body: payload, signal: controller.signal });
+    res = await fetch(`${API_URL}/api${path}${qs}`, { method, headers, body: payload, signal: controller.signal });
   } catch {
-    throw new ApiError(0, `Cannot reach the server at ${apiUrl}. Check that the backend is running and your phone is on the same Wi-Fi.`);
+    throw new ApiError(0, `Cannot reach the server at ${API_URL}. Check that the backend is running and your phone is on the same Wi-Fi.`);
   } finally {
     clearTimeout(timer);
   }

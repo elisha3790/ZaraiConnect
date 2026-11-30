@@ -56,4 +56,4 @@ The skills `design-taste-frontend` and `ui-ux-pro-max` were not used (the first 
 4. **Chips scroll left to right in Urdu** (same as before); full RTL chip order would need a different scroller.
 5. `@expo-google-fonts/big-shoulders-display` prints a deprecation notice (the font moved to a newer package name). It works; switch to `@expo-google-fonts/big-shoulders` when convenient.
 6. Native map pins and circle use the new green but the Google map style itself is untouched.
-7. The web build on Vercel was redeployed on 29 Nov 2026 with this UI (https://zaraiconnect.vercel.app). It still needs the backend reachable through `start-share.bat`.
+7. The web app runs locally at http://localhost:8081 with this UI. `start-dev.bat` starts the web app, API and ML service together; no tunnel is used.

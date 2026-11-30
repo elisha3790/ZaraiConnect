@@ -19,7 +19,7 @@ For the FYP report. This lists, honestly, where the built system matches the pro
 | CNIC check | (identity verification) | Format and uniqueness only; NADRA Verisys is a paid government service | Reduced |
 | Admin dashboard | In-app | Built (stats, users, disputes, override) | As proposed |
 | Cross-platform app | React Native | React Native (Expo) for Android and iOS, plus a web build | As proposed (extra web build) |
-| Deployment | Docker on Heroku or AWS | Dockerfiles and `docker-compose.yml` exist; web build on Vercel; backend run from a laptop through a Cloudflare tunnel. `render.yaml` is provided for permanent hosting but has **not been deployed** | Changed, not yet permanent |
+| Deployment | Docker on Heroku or AWS | Everything runs locally via `start-dev.bat` (web app, API, ML service). Dockerfiles, `docker-compose.yml` and `render.yaml` are provided for permanent hosting but have **not been deployed** | Changed, not yet permanent |
 
 ## Details and reasons
 
@@ -53,7 +53,7 @@ Built end to end: audio to Speech-to-Text, intent classification (a built-in Urd
 The escrow state machine, 24-hour inspection and dispute windows, automatic release and dispute rules R1–R7 are implemented and covered by tests. EasyPaisa and JazzCash require a registered merchant account and a licensed partner; `backend/src/services/payments.js` defines the adapter interface and ships a sandbox implementation. This is a prototype of the payment flow, not a live payment system.
 
 ### Hosting
-The proposal planned Docker on Heroku or AWS. Dockerfiles for both services and a compose file exist. The web app is on Vercel; the backend currently runs on a laptop behind a Cloudflare tunnel, so it is only up while that laptop is. `render.yaml` and [PRODUCTION-CHECKLIST.md](PRODUCTION-CHECKLIST.md) describe the move to a permanent host and MongoDB Atlas. Uploaded photos are on local disk and need object storage in production.
+The proposal planned Docker on Heroku or AWS. Dockerfiles for both services and a compose file exist. The current setup is fully local: `start-dev.bat` runs the web app, API and ML service on one machine, with no tunnel. `render.yaml` and [PRODUCTION-CHECKLIST.md](PRODUCTION-CHECKLIST.md) describe the move to a permanent host and MongoDB Atlas. Uploaded photos are on local disk and need object storage in production.
 
 ## What to say in the report
 

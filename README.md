@@ -61,7 +61,7 @@ cd mobile
 npm install
 npx expo start
 ```
-Scan the QR code with Expo Go. The app finds the backend automatically on the laptop running Expo. If the phone can't connect, allow **Node.js** through Windows Firewall on private networks, or set `EXPO_PUBLIC_API_URL=http://<laptop-ip>:5000` in `mobile/.env`.
+Scan the QR code with Expo Go. The app finds the backend at `http://<laptop-ip>:5000` automatically. If the phone can't connect, allow **Node.js** through Windows Firewall on private networks, or set `EXPO_PUBLIC_API_URL=http://<laptop-ip>:5000` in `mobile/.env`.
 
 ### Demo accounts
 In development the OTP code appears on the login screen.
@@ -76,22 +76,17 @@ In development the OTP code appears on the login screen.
 
 Demo flow: log in as a buyer and bid on a listing. Log in as that farmer on a second phone and watch the bid arrive live, then accept it. The buyer pays into escrow, the farmer marks the order delivered (with a photo), and the buyer confirms or raises a dispute.
 
-## Share online for testing (website)
+## Run the web app locally (no tunnel)
 
-The web version of the app is hosted on Vercel at **https://zaraiconnect.vercel.app**. The backend runs on your laptop and is exposed through a free Cloudflare tunnel.
+The web app, API and ML service all run on this machine. Nothing is exposed to the internet.
 
-1. Double-click **`start-share.bat`**. It starts the ML service and the API, opens the tunnel, and copies a link like `https://zaraiconnect.vercel.app/?api=https://xxxx.trycloudflare.com` to your clipboard.
-2. Send that link to testers. It works on any phone or computer browser, as long as your laptop and the script window stay open.
-3. The tunnel address changes every time you run the script, so send the new link each time. `?api=` overrides the server for that page load. Testers who already have the site open can paste the new address into the **Server** box on the welcome screen, or tap **Reset** to clear a stale server. Values saved by older builds are ignored automatically.
+1. Double-click **`start-dev.bat`**. It opens three windows — ML service (8000), API (5000) and Expo web (8081) — then opens **http://localhost:8081** in your browser.
+2. Keep all three windows open while using the app. Check the API at **http://localhost:5000/api/health**.
+3. For Expo Go on a phone on the same Wi-Fi, use `cd mobile && npx expo start` instead. The app finds the API at the LAN address of the machine running Expo.
 
 On the website, the map shows a list of nearby crops and the camera opens a photo upload. Everything else is the same as the phone app.
 
-After changing the app's code, redeploy the website:
-```powershell
-cd mobile
-npx vercel build --prod
-npx vercel deploy --prebuilt --prod --yes
-```
+If you later deploy the frontend to Vercel, the backend also needs a public HTTPS URL. Set `EXPO_PUBLIC_API_URL` to that URL when building the web app; a Vercel page cannot reach `localhost`.
 
 ## Training the disease model
 

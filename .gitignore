@@ -17,7 +17,6 @@ mobile/.expo/
 mobile/dist/
 mobile/android/
 mobile/ios/
-tools/
 mobile/.vercel/
 .env.local
 .playwright-mcp/
