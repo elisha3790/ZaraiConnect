@@ -64,7 +64,7 @@ npx expo start
 Scan the QR code with Expo Go. The app finds the backend at `http://<laptop-ip>:5000` automatically. If the phone can't connect, allow **Node.js** through Windows Firewall on private networks, or set `EXPO_PUBLIC_API_URL=http://<laptop-ip>:5000` in `mobile/.env`.
 
 ### Demo accounts
-In development the OTP code appears on the login screen.
+Locally, the OTP is printed in the backend terminal (`OTP_PROVIDER=console`). In the cloud it is delivered by SMS through Twilio Verify; the app never shows the code.
 
 | Role | Phone | Name |
 |------|-------|------|
@@ -87,6 +87,10 @@ The web app, API and ML service all run on this machine. Nothing is exposed to t
 On the website, the map shows a list of nearby crops and the camera opens a photo upload. Everything else is the same as the phone app.
 
 If you later deploy the frontend to Vercel, the backend also needs a public HTTPS URL. Set `EXPO_PUBLIC_API_URL` to that URL when building the web app; a Vercel page cannot reach `localhost`.
+
+## Deploy to the cloud
+
+See [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md) for the full guide: MongoDB Atlas, Twilio Verify for real OTP SMS, backend + ML on Render using `render.yaml`, and the frontend on Vercel with `EXPO_PUBLIC_API_URL`.
 
 ## Training the disease model
 

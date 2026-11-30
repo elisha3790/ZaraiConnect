@@ -1,6 +1,6 @@
 # Render Blueprint for ZaraiConnect (backend API + ML service).
-# NOT YET DEPLOYED: written from the Dockerfiles and config.js, never run on Render.
-# See docs/PRODUCTION-CHECKLIST.md for the steps and the values you must supply.
+# Create a free MongoDB Atlas cluster and a Twilio Verify service first; their values are secrets
+# entered in the Render dashboard when you apply this blueprint. See docs/CLOUD-DEPLOYMENT.md.
 #
 # Secrets use `sync: false`: Render asks for them in the dashboard, they are never stored in this repo.
 services:
@@ -22,19 +22,31 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: PORT
+        value: 5000
+      - key: SEED
+        value: false
       - key: MONGO_URI          # MongoDB Atlas connection string
         sync: false
       - key: JWT_SECRET
         generateValue: true
-      - key: ML_SERVICE_URL     # public https URL of the zaraiconnect-ml service above
+      - key: ML_SERVICE_URL     # https URL of the zaraiconnect-ml service above
         sync: false
-      - key: PUBLIC_URL         # public https URL of this API
+      - key: PUBLIC_URL         # https URL of this API
         sync: false
-      - key: TWILIO_ACCOUNT_SID # OTP by SMS; without it nobody can log in when NODE_ENV=production
+      - key: CORS_ORIGIN        # https URL of the Vercel frontend
+        sync: false
+      - key: OTP_PROVIDER
+        value: verify
+      - key: OTP_EXPOSE
+        value: false
+      - key: TWILIO_ACCOUNT_SID
         sync: false
       - key: TWILIO_AUTH_TOKEN
         sync: false
-      - key: TWILIO_FROM
+      - key: TWILIO_VERIFY_SERVICE_SID
+        sync: false
+      - key: TWILIO_FROM        # only needed if you switch OTP_PROVIDER to sms
         sync: false
       - key: GOOGLE_PROJECT_ID  # optional: KisaanAwaaz spoken Urdu
         sync: false

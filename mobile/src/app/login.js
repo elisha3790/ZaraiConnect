@@ -1,6 +1,6 @@
 /* Phone + OTP login. New numbers also complete registration (name, CNIC, role, district) on this screen. */
 import { useState } from 'react';
-import { Button, Card, Icon, Input, Row, Screen, Select, Txt } from '../components/ui';
+import { Button, Icon, Input, Row, Screen, Select, Txt } from '../components/ui';
 import { Pressable, View } from 'react-native';
 import { LogoMark } from '../components/Mark';
 import { api } from '../api/client';
@@ -32,7 +32,6 @@ export default function Login() {
   const [step, setStep] = useState('phone');
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
-  const [devCode, setDevCode] = useState(null);
   const [isRegistered, setIsRegistered] = useState(true);
   const [form, setForm] = useState({ name: '', cnic: '', role: 'farmer', district: 'attock' });
   const [gps, setGps] = useState(null);
@@ -48,7 +47,6 @@ export default function Login() {
       const r = await api.post('/auth/otp/request', { phone });
       setPhone(r.phone);
       setIsRegistered(r.isRegistered);
-      setDevCode(r.devCode || null);
       setStep('code');
     } catch (e) {
       setErrors({ phone: e.message });
@@ -86,14 +84,6 @@ export default function Login() {
   return (
     <Screen>
       <Header title={t('code')} sub={t('enterCode', { phone })} />
-      {devCode ? (
-        <Card tone="warn">
-          <Row style={{ gap: 10 }}>
-            <Icon name="information-outline" size={22} color={colors.amber} />
-            <Txt weight="semibold" color={colors.amber} style={{ flex: 1 }}>{t('devCode', { code: devCode })}</Txt>
-          </Row>
-        </Card>
-      ) : null}
       <Input
         label={t('code')}
         value={code}

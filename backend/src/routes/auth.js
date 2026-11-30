@@ -39,7 +39,7 @@ router.post('/otp/request', async (req, res) => {
   const existing = await User.findOne({ phone });
   if (existing?.isBlocked) throw new HttpError(403, 'This account is blocked');
   const code = await issueOtp(phone);
-  res.json({ sent: true, phone, isRegistered: Boolean(existing), ...(config.otp.exposeInResponse ? { devCode: code } : {}) });
+  res.json({ sent: true, phone, isRegistered: Boolean(existing), ...(config.otp.exposeInResponse && code ? { devCode: code } : {}) });
 });
 
 router.post('/otp/verify', async (req, res) => {

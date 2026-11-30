@@ -8,7 +8,7 @@ The app, backend and ML service are built and tested. Five things stand between 
 | 2 | Real price data | Converter script, retrain flag, honest "synthetic" labels | An AMIS / API (Agricultural Policy Institute) export |
 | 3 | Review treatment advice | [TREATMENT-REVIEW.md](TREATMENT-REVIEW.md) sheet, warning in the app | A person who can check NARC / Punjab Agriculture guidance |
 | 4 | Spoken Urdu (Google) | Full voice pipeline, intent setup script | A Google Cloud project and service-account key |
-| 5 | Permanent hosting | Dockerfiles, `docker-compose.yml`, [render.yaml](../render.yaml) | A Render (or other) account, MongoDB Atlas, Twilio for SMS |
+| 5 | Permanent hosting | Dockerfiles, `docker-compose.yml`, [render.yaml](../render.yaml), [CLOUD-DEPLOYMENT.md](CLOUD-DEPLOYMENT.md) | A Render account, MongoDB Atlas, Twilio Verify credentials, a Vercel account |
 | 6 | Report the differences | [DIFFERENCES-FROM-PROPOSAL.md](DIFFERENCES-FROM-PROPOSAL.md) | Copy into the FYP report; update the numbers after 1 and 2 |
 
 ## 1. Disease model (done for rice, maize, cotton; wheat is the open part)
@@ -63,6 +63,8 @@ Work through [TREATMENT-REVIEW.md](TREATMENT-REVIEW.md) row by row. Do not set `
 On Render, upload the key as a Secret File and point the variable at `/etc/secrets/<name>.json`.
 
 ## 5. Permanent hosting
+
+Full step-by-step instructions, including Twilio Verify and Vercel, are in [CLOUD-DEPLOYMENT.md](CLOUD-DEPLOYMENT.md). Summary:
 
 1. Create a free MongoDB Atlas cluster, allow the host's IP (or `0.0.0.0/0` for a demo), copy the connection string.
 2. On Render, "New → Blueprint" from this repo. It reads `render.yaml` and creates the ML service and the API. Fill the secrets it asks for (`MONGO_URI`, `ML_SERVICE_URL`, `PUBLIC_URL`, Twilio values).

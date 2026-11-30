@@ -39,8 +39,8 @@ Detailed steps for every item below: [docs/PRODUCTION-CHECKLIST.md](docs/PRODUCT
 1. **Add wheat (and the missing classes) to the disease model.** Rice, maize and cotton are trained (see [docs/DISEASE-MODEL.md](docs/DISEASE-MODEL.md)). Wheat needs a labelled leaf dataset (Kaggle needs a login). Then test on real phone photos. Labels are in `ml-service/labels.json`.
 2. **Real price data.** Replace the synthetic data with AMIS Punjab prices via `training/prepare_price_data.py`, then retrain with `--source real`.
 3. **Review treatment advice.** Every entry in `backend/src/data/treatments.js` has `reviewed: false`; it needs checking against NARC / Punjab Agriculture Department guidance.
-4. **Permanent hosting.** Move the backend to a long-running host (Render / Railway / VPS), use MongoDB Atlas, and set `EXPO_PUBLIC_API_URL` for the web and EAS builds. Uploads are on local disk (`backend/uploads/`); move them to object storage for production.
-5. **Optional integrations.** Twilio (OTP SMS), Google Speech-to-Text / Text-to-Speech / Dialogflow CX (`npm run setup:dialogflow` creates the intents), OpenWeatherMap, a Google Maps Android key for release builds. All keys go in `backend/.env` (see `.env.example`).
+4. **Permanent hosting.** Follow [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md): backend + ML on Render via `render.yaml`, MongoDB Atlas, and `EXPO_PUBLIC_API_URL` for the Vercel build. Uploads are on local disk (`backend/uploads/`); move them to object storage for production.
+5. **Optional integrations.** Twilio Verify is wired for OTP SMS (`OTP_PROVIDER=verify`); add credentials in Render. Google Speech-to-Text / Text-to-Speech / Dialogflow CX (`npm run setup:dialogflow` creates the intents), OpenWeatherMap, and a Google Maps Android key for release builds remain optional. All keys go in `backend/.env` locally (see `.env.example`) or in the host's secret store.
 6. **Real payments.** `backend/src/services/payments.js` is an adapter interface with a sandbox implementation; a JazzCash/EasyPaisa adapter needs merchant credentials.
 
 ## Things that will trip you up
