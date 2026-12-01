@@ -54,6 +54,21 @@ def test_price_unknown_crop(client):
 
 
 @pytest.mark.skipif(not service.price_model.ready, reason="price model not trained")
+def test_price_uses_nearest_market_for_attock(client):
+    request = {"crop": "wheat", "district": "attock", "month": 4}
+    result = client.post("/predict/price", json=request)
+    assert result.status_code == 200
+    attock = result.json()
+    assert attock["district_requested"] == "attock"
+    assert attock["market_used"] == "rawalpindi"
+
+    rawalpindi = client.post("/predict/price", json={**request, "district": "rawalpindi"}).json()
+    assert rawalpindi["market_used"] == "rawalpindi"
+    assert attock["predicted"] == rawalpindi["predicted"]
+    assert client.post("/predict/price", json={**request, "district": "unknown-district"}).status_code == 400
+
+
+@pytest.mark.skipif(not service.price_model.ready, reason="price model not trained")
 def test_price_model_metadata(client):
     info = client.get("/health").json()["price_model"]
     assert info["data_source"] == "real"
@@ -68,6 +83,8 @@ def test_disease_inference_pipeline(tmp_path):
     x = tf.keras.layers.GlobalAveragePooling2D()(x)
     outputs = tf.keras.layers.Dense(len(labels), activation="softmax")(x)
     model = tf.keras.Model(inputs, outputs)
+    # A steady distribution makes the effect of crop filtering independent of random weights.
+    model.layers[-1].set_weights([np.zeros((3, 4)), np.log([0.4, 0.3, 0.25, 0.05])])
     model_path, labels_path = tmp_path / "m.keras", tmp_path / "l.json"
     model.save(model_path)
     labels_path.write_text(json.dumps({"labels": labels}))
@@ -79,9 +96,11 @@ def test_disease_inference_pipeline(tmp_path):
     assert abs(sum(t["confidence"] for t in dm.predict(jpeg_bytes(), top_k=4)["top"]) - 1) < 1e-3
 
     # Restricting to a crop only returns that crop's classes, renormalised.
-    wheat = dm.predict(jpeg_bytes(), crop="wheat", top_k=2)
+    wheat = dm.predict(jpeg_bytes(), crop="wheat", top_k=4)
     assert all(t["label"].startswith("wheat__") for t in wheat["top"])
     assert abs(sum(t["confidence"] for t in wheat["top"]) - 1) < 1e-3
+    assert wheat["confidence"] == pytest.approx(0.8333)
+    assert wheat["raw_confidence"] == pytest.approx(0.25)
 
     # A crop the model has no classes for must not fall back to other crops' diseases.
     with pytest.raises(CropNotSupported):

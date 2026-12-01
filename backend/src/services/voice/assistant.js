@@ -9,6 +9,8 @@ const FAQ = require('../../data/faq');
 const ml = require('../mlClient');
 const { getWeather } = require('../weather');
 const nlu = require('./nlu');
+const { handleListing } = require('./listing');
+const { chatWithGemini } = require('./gemini');
 
 const fmt = (n) => Math.round(n).toLocaleString('en-PK');
 
@@ -24,8 +26,8 @@ const handlers = {
   async disease_detect({ params }) {
     return {
       reply: {
-        ur: 'کیمرہ کھول رہا ہوں۔ بیمار پتے کی قریب سے، روشنی میں صاف تصویر لیں۔',
-        en: 'Opening the camera. Take a clear, close photo of the affected leaf in good light.',
+        ur: 'بیماری کی جانچ کھول رہا ہوں۔ کیمرہ دبائیں اور روشنی میں متاثرہ پتے کی قریب سے تصویر لیں۔',
+        en: 'Opening the disease check. Tap Camera and take a clear close-up of the affected leaf in good light.',
       },
       action: { screen: 'Disease', params: { crop: params.crop } },
     };
@@ -44,10 +46,12 @@ const handlers = {
     const input = { crop: crop.id, grade: 'B', quantity: params.quantity || 100, district: district.id, month: new Date().getMonth() + 1 };
     try {
       const p = await ml.predictPrice(input);
+      const market = districtById[p.market_used] || district;
+      const fallback = market.id !== district.id;
       return {
         reply: {
-          ur: `${district.ur} میں ${crop.ur} کی منصفانہ قیمت تقریباً ${fmt(p.predicted)} روپے فی من ہے، یعنی ${fmt(p.low)} سے ${fmt(p.high)} روپے تک۔`,
-          en: `The fair price of ${crop.en} in ${district.en} is about PKR ${fmt(p.predicted)} per maund (range ${fmt(p.low)}–${fmt(p.high)}).`,
+          ur: `${district.ur} میں ${crop.ur} کی منصفانہ قیمت تقریباً ${fmt(p.predicted)} روپے فی من ہے، یعنی ${fmt(p.low)} سے ${fmt(p.high)} روپے تک۔${fallback ? ` یہ تخمینہ ${market.ur} منڈی کی قیمتوں پر مبنی ہے۔` : ''}`,
+          en: `The fair price of ${crop.en} in ${district.en} is about PKR ${fmt(p.predicted)} per maund (range ${fmt(p.low)}–${fmt(p.high)}).${fallback ? ` This estimate uses ${market.en} mandi data.` : ''}`,
         },
         action: { screen: 'Price', params: input },
         data: p,
@@ -82,24 +86,7 @@ const handlers = {
     }
   },
 
-  async create_listing({ params, user }) {
-    if (user?.role !== 'farmer') {
-      return {
-        reply: { ur: 'فصل بیچنے کے لیے کسان اکاؤنٹ ضروری ہے۔', en: 'You need a farmer account to sell crops.' },
-        action: null,
-      };
-    }
-    const crop = cropById[params.crop];
-    return {
-      reply: {
-        ur: crop
-          ? `${crop.ur} کا نیا اشتہار کھول رہا ہوں۔ مقدار، قیمت اور تصویریں شامل کریں۔`
-          : 'نیا اشتہار کھول رہا ہوں۔ فصل، مقدار اور قیمت منتخب کریں۔',
-        en: crop ? `Opening a new ${crop.en} listing. Add quantity, price and photos.` : 'Opening a new listing. Choose the crop, quantity and price.',
-      },
-      action: { screen: 'CreateListing', params: { crop: params.crop, quantity: params.quantity } },
-    };
-  },
+  create_listing: handleListing,
 
   async browse_market({ params }) {
     const crop = cropById[params.crop];
@@ -161,19 +148,51 @@ const handlers = {
   async unknown() {
     return {
       reply: {
-        ur: 'معاف کیجیے، میں سمجھ نہیں سکا۔ آپ قیمت، موسم، بیماری یا فصل بیچنے کے بارے میں پوچھ سکتے ہیں۔',
-        en: "Sorry, I didn't understand. You can ask about prices, weather, diseases or selling your crop.",
+        ur: 'یہ درخواست واضح نہیں تھی۔ مثال کے طور پر کہیں «گندم کا ریٹ بتائیں» یا «مجھے اپنی فصل بیچنی ہے»۔',
+        en: 'I couldn’t match that to an app action. Try “What is the wheat price?” or “I want to sell my crop.”',
       },
       action: null,
     };
   },
 };
 
-async function handleQuery({ text, user, lat, lng, lang, withAudio = true }) {
+async function handleQuery({ text, user, lat, lng, lang, listingDraft, history, textChat = false, withAudio = true }) {
   const language = lang || user?.language || 'ur';
-  const detected = await detectIntent(text, String(user?._id || 'anon'));
-  const handler = handlers[detected.intent] || handlers.unknown;
-  const result = await handler({ ...detected, user, lat, lng });
+  const conversation = textChat && !listingDraft ? await chatWithGemini({ text, history, language }) : null;
+  let detected;
+  if (listingDraft) {
+    detected = { text, intent: 'create_listing', engine: 'built-in', params: {} };
+  } else if (conversation) {
+    detected = {
+      text,
+      intent: conversation.intent,
+      engine: 'gemini',
+      params: conversation.intent === 'chat' ? {} : {
+        crop: conversation.crop,
+        district: conversation.district,
+        quantity: nlu.classify(text).params.quantity,
+      },
+    };
+  } else {
+    detected = textChat
+      ? { ...nlu.classify(text), engine: 'built-in' }
+      : await detectIntent(text, String(user?._id || 'anon'));
+  }
+  let result;
+  if (conversation?.intent === 'chat') {
+    result = { reply: { [language]: conversation.answer }, action: null, replySource: 'gemini' };
+  } else if (textChat && !conversation && detected.intent === 'unknown') {
+    result = {
+      reply: {
+        ur: 'اے آئی چیٹ ابھی دستیاب نہیں۔ دوبارہ کوشش کریں یا کوئی واضح ایپ کمانڈ لکھیں۔',
+        en: 'AI chat is temporarily unavailable. Try again or enter a direct app command.',
+      },
+      action: null,
+    };
+  } else {
+    const handler = handlers[detected.intent] || handlers.unknown;
+    result = await handler({ ...detected, user, lat, lng, token: listingDraft });
+  }
   const speakText = result.reply[language] || result.reply.ur;
   return {
     transcript: text,
@@ -181,6 +200,7 @@ async function handleQuery({ text, user, lat, lng, lang, withAudio = true }) {
     engine: detected.engine,
     params: detected.params,
     ...result,
+    replySource: result.replySource || 'app',
     speakText,
     language,
     audio: withAudio ? await synthesize(speakText, language) : null,

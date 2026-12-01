@@ -49,16 +49,28 @@ class DiseaseModel:
 
     def predict(self, image_bytes: bytes, crop: str | None = None, top_k: int = 3) -> dict:
         probs = self.model.predict(self.preprocess(image_bytes), verbose=0)[0].astype(float)
-        labels = self.labels
+        candidates = list(range(len(self.labels)))
         if crop:
             # The farmer told us which crop it is: only consider that crop's classes.
-            keep = [i for i, label in enumerate(labels) if label.startswith(f"{crop}__")]
-            if not keep:
+            candidates = [i for i, label in enumerate(self.labels) if label.startswith(f"{crop}__")]
+            if not candidates:
                 # Never guess a disease from another crop's classes.
                 raise CropNotSupported(crop)
-            sub = probs[keep]
-            probs = np.zeros_like(probs)
-            probs[keep] = sub / max(sub.sum(), 1e-9)
-        order = np.argsort(probs)[::-1][:top_k]
-        top = [{"label": labels[i], "confidence": round(float(probs[i]), 4)} for i in order]
-        return {"label": top[0]["label"], "confidence": top[0]["confidence"], "top": top, "model": "MobileNetV2"}
+        weight = max(probs[candidates].sum(), 1e-9) if crop else 1
+        order = sorted(candidates, key=lambda i: probs[i], reverse=True)[:top_k]
+        # Keep the original scores so the app can reject a weak match even after crop filtering.
+        top = [
+            {
+                "label": self.labels[i],
+                "confidence": round(float(probs[i] / weight), 4),
+                "raw_confidence": round(float(probs[i]), 4),
+            }
+            for i in order
+        ]
+        return {
+            "label": top[0]["label"],
+            "confidence": top[0]["confidence"],
+            "raw_confidence": top[0]["raw_confidence"],
+            "top": top,
+            "model": "MobileNetV2",
+        }

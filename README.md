@@ -132,11 +132,23 @@ To rebuild the data and model:
 | Feature | Without keys | To enable (`backend/.env`) |
 |---------|--------------|----------------------------|
 | Login | Email + username + password, fully local | `SEED_PASSWORD` sets the seeded demo password |
-| Weather | Open-Meteo (free, 7-day) | `OPENWEATHER_API_KEY` (One Call 3.0) |
-| Voice input | Type questions in the KisaanAwaaz panel | Google service account JSON in `GOOGLE_APPLICATION_CREDENTIALS` with Speech-to-Text enabled |
+| Weather | Open-Meteo (7-day) | `OPENWEATHER_API_KEY` for standard current weather and forecasts. Enable `OPENWEATHER_ONE_CALL=true` with a One Call 3.0 subscription. |
+| Voice input | Type questions in the KisaanAwaaz panel | `GEMINI_API_KEY`, or a Google service account with Cloud Speech-to-Text enabled |
 | Voice output | Phone's own TTS (`expo-speech`, ur-PK) | Same credentials + Text-to-Speech API |
 | Intent understanding | Built-in Urdu/Roman-Urdu classifier | `GOOGLE_PROJECT_ID`, `DIALOGFLOW_AGENT_ID`, then `npm run setup:dialogflow` to create the intents |
 | Maps in release builds | Works in Expo Go | Google Maps Android key via the `react-native-maps` config plugin |
+
+### Try KisaanAwaaz
+
+Sign in as a farmer, open the header microphone, and say or type **مجھے گندم بیچنی ہے**. Reply **پچاس من** for the quantity and **تین ہزار پانچ سو روپے** for the price per maund. Check the readback, then say **شائع کرو** to publish or **منسوخ کرو** to discard the draft. The voice flow uses the farmer's saved district when none was mentioned, defaults to grade B, and posts without photos. The listing form supports photos and other grades.
+
+For spoken input with Gemini, set `GEMINI_API_KEY` in `backend/.env` and restart the API. KisaanAwaaz sends microphone clips to Gemini for transcription. Gemini also helps classify spoken or typed requests when the built-in matcher is unsure. Existing app workflows execute the supported actions and enforce listing confirmation. Replies are read by the device unless Google Cloud Text-to-Speech is configured. See [Gemini audio support](https://ai.google.dev/gemini-api/docs/audio) and [API key setup](https://ai.google.dev/gemini-api/docs/api-key).
+
+For text chat, type a question in KisaanAwaaz and tap **Send**. Gemini generates conversational replies and receives up to four recent turns for follow-up questions. Requests for live app data or actions still go through the corresponding app feature. Chat history is held in the current app session.
+
+For Google Cloud Speech-to-Text as a fallback and server-generated replies, enable Cloud Speech-to-Text and Cloud Text-to-Speech. Set `GOOGLE_APPLICATION_CREDENTIALS` in `backend/.env` to the absolute path of the credential file outside the repository, and restart the API. Google Cloud speech recognition uses Urdu (Pakistan), and Cloud playback uses Urdu (India). See [Google Cloud authentication](https://cloud.google.com/docs/authentication/provide-credentials-adc), [speech recognition languages](https://cloud.google.com/speech-to-text/docs/v1/speech-to-text-supported-languages) and [synthesis voices](https://cloud.google.com/text-to-speech/docs/voices).
+
+To use Dialogflow CX, enable the Dialogflow API and create a flow-based agent that supports Urdu (`ur`). Set `GOOGLE_PROJECT_ID`, `DIALOGFLOW_LOCATION`, and `DIALOGFLOW_AGENT_ID` in `backend/.env`, then run `npm run setup:dialogflow` from `backend/` and restart the API. The built-in intent classifier also works with speech transcripts when Dialogflow is unconfigured. See [Dialogflow CX setup](https://cloud.google.com/dialogflow/cx/docs/quick/setup) and [language support](https://cloud.google.com/dialogflow/cx/docs/reference/language).
 
 ## Tests
 

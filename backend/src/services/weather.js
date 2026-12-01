@@ -1,12 +1,14 @@
 /*
  * 7-day weather + farm advisories.
- * Uses OpenWeatherMap One Call 3.0 when OPENWEATHER_API_KEY is set, otherwise Open-Meteo (free, no key).
+ * Standard OpenWeather endpoints use the configured key. Open-Meteo fills in the seven-day forecast
+ * and serves as a fallback. One Call 3.0 is available for accounts with its separate subscription.
  */
 const axios = require('axios');
 const config = require('../config');
 const { HttpError } = require('../utils/http');
 
 const CACHE_MS = 15 * 60_000;
+const REQUEST_TIMEOUT = 6_000;
 const cache = new Map();
 
 // WMO weather codes (Open-Meteo) grouped into the conditions we show.
@@ -44,7 +46,7 @@ function owmToCondition(main = '') {
 
 async function fromOpenMeteo(lat, lng) {
   const { data } = await axios.get('https://api.open-meteo.com/v1/forecast', {
-    timeout: 10_000,
+    timeout: REQUEST_TIMEOUT,
     params: {
       latitude: lat,
       longitude: lng,
@@ -77,12 +79,19 @@ async function fromOpenMeteo(lat, lng) {
   };
 }
 
-async function fromOpenWeather(lat, lng) {
-  const { data } = await axios.get('https://api.openweathermap.org/data/3.0/onecall', {
-    timeout: 10_000,
-    params: { lat, lon: lng, units: 'metric', exclude: 'minutely,hourly,alerts', appid: config.weather.openWeatherKey },
+async function openWeather(path, lat, lng, options = {}) {
+  const { data } = await axios.get(`https://api.openweathermap.org/data/${path}`, {
+    timeout: REQUEST_TIMEOUT,
+    params: { lat, lon: lng, units: 'metric', appid: config.weather.openWeatherKey, ...options },
   });
-  const toKmh = (ms) => Math.round(ms * 3.6 * 10) / 10;
+  return data;
+}
+
+const toKmh = (ms) => Math.round(ms * 36) / 10;
+const localDate = (timestamp, offset = 0) => new Date((timestamp + offset) * 1000).toISOString().slice(0, 10);
+
+async function fromOpenWeatherOneCall(lat, lng) {
+  const data = await openWeather('3.0/onecall', lat, lng, { exclude: 'minutely,hourly,alerts' });
   return {
     source: 'openweathermap',
     current: {
@@ -92,7 +101,7 @@ async function fromOpenWeather(lat, lng) {
       condition: owmToCondition(data.current.weather?.[0]?.main),
     },
     daily: data.daily.slice(0, 7).map((day) => ({
-      date: new Date(day.dt * 1000).toISOString().slice(0, 10),
+      date: localDate(day.dt, data.timezone_offset),
       min: day.temp.min,
       max: day.temp.max,
       rainMm: day.rain ?? 0,
@@ -102,6 +111,68 @@ async function fromOpenWeather(lat, lng) {
       condition: owmToCondition(day.weather?.[0]?.main),
     })),
   };
+}
+
+async function fromOpenWeatherStandard(lat, lng) {
+  const [current, forecast] = await Promise.all([openWeather('2.5/weather', lat, lng), openWeather('2.5/forecast', lat, lng)]);
+  const byDate = new Map();
+  for (const point of forecast.list) {
+    const date = localDate(point.dt, forecast.city.timezone);
+    if (!byDate.has(date)) byDate.set(date, []);
+    byDate.get(date).push(point);
+  }
+  const daily = [...byDate].map(([date, points]) => {
+    // Use the strongest precipitation condition or the middle forecast slot.
+    const midday = points[Math.floor(points.length / 2)];
+    const conditions = points.map((point) => owmToCondition(point.weather?.[0]?.main));
+    const condition = ['storm', 'snow', 'rain', 'drizzle'].find((name) => conditions.includes(name));
+    return {
+      date,
+      min: Math.min(...points.map((point) => point.main.temp_min)),
+      max: Math.max(...points.map((point) => point.main.temp_max)),
+      rainMm: points.reduce((sum, point) => sum + (point.rain?.['3h'] ?? 0), 0),
+      rainChance: Math.round(Math.max(...points.map((point) => point.pop ?? 0)) * 100),
+      windKmh: toKmh(Math.max(...points.map((point) => point.wind.speed))),
+      humidity: Math.round(points.reduce((sum, point) => sum + point.main.humidity, 0) / points.length),
+      condition: condition || owmToCondition(midday.weather?.[0]?.main),
+      complete: points.length === 8,
+    };
+  });
+  if (!daily.length) throw new Error('OpenWeather returned no forecast');
+  return {
+    source: 'openweathermap',
+    current: {
+      temp: current.main.temp,
+      humidity: current.main.humidity,
+      windKmh: toKmh(current.wind.speed),
+      condition: owmToCondition(current.weather?.[0]?.main),
+    },
+    daily,
+  };
+}
+
+async function fetchForecast(lat, lng) {
+  const openMeteo = () => fromOpenMeteo(lat, lng).catch(() => fromOpenMeteo(lat, lng));
+  if (!config.weather.openWeatherKey) return openMeteo();
+  if (config.weather.openWeatherOneCall) {
+    try {
+      return await fromOpenWeatherOneCall(lat, lng);
+    } catch (err) {
+      console.warn('[weather] OpenWeather One Call unavailable:', err.response?.status || 'request failed');
+    }
+  }
+  const [openWeatherResult, meteoResult] = await Promise.allSettled([fromOpenWeatherStandard(lat, lng), openMeteo()]);
+  if (openWeatherResult.status === 'rejected') {
+    console.warn('[weather] OpenWeather standard unavailable:', openWeatherResult.reason.response?.status || 'request failed');
+    if (meteoResult.status === 'fulfilled') return meteoResult.value;
+    throw meteoResult.reason;
+  }
+  const standard = openWeatherResult.value;
+  if (meteoResult.status === 'rejected') return standard;
+  const completeDays = new Map(standard.daily.filter((day) => day.complete).map((day) => [day.date, day]));
+  const daily = meteoResult.value.daily.map((day) => completeDays.get(day.date) || day);
+  const usesOpenWeatherDays = daily.some((day) => day.complete);
+  return { ...standard, daily, forecastSource: usesOpenWeatherDays ? 'mixed' : 'open-meteo' };
 }
 
 const isWet = (day) => day.rainChance >= 60 || day.rainMm >= 5;
@@ -148,12 +219,12 @@ function buildAdvisories(forecast) {
       'Cool and humid weather favours rust and blight. Check leaves for spots over the next few days.',
       'ٹھنڈا اور نم موسم کنگی اور جھلساؤ کی بیماری کے لیے سازگار ہے۔ اگلے چند دن پتوں پر دھبے چیک کریں۔');
   }
-  if (week.every((d) => d.rainMm < 1) && week.some((d) => d.max >= 35)) {
+  if (week.length >= 7 && week.every((d) => d.complete !== false && d.rainMm < 1) && week.some((d) => d.max >= 35)) {
     add('dry_spell', 'info',
       'No rain expected this week with hot days. Plan irrigation for your crops.',
       'اس ہفتے بارش کا امکان نہیں اور دن گرم ہیں۔ فصل کو پانی دینے کی منصوبہ بندی کریں۔');
   }
-  if (today && tomorrow && !isWet(today) && !isWet(tomorrow) && today.windKmh < 15 && today.max < 35) {
+  if (today && tomorrow && today.complete !== false && tomorrow.complete !== false && !isWet(today) && !isWet(tomorrow) && today.windKmh < 15 && today.max < 35) {
     add('spray_window', 'good',
       'Good conditions for spraying today: no rain, low wind. Spray in the morning or late afternoon.',
       'آج اسپرے کے لیے موسم موزوں ہے: بارش نہیں اور ہوا کم ہے۔ صبح یا شام کے وقت اسپرے کریں۔');
@@ -167,20 +238,12 @@ async function getWeather(lat, lng) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
 
-  // Open-Meteo occasionally fails a single request, so retry once before giving up.
-  const openMeteo = () => fromOpenMeteo(lat, lng).catch(() => fromOpenMeteo(lat, lng));
   let forecast;
   try {
-    forecast = config.weather.openWeatherKey ? await fromOpenWeather(lat, lng) : await openMeteo();
-  } catch (err) {
-    try {
-      if (!config.weather.openWeatherKey) throw err;
-      console.warn('[weather] OpenWeatherMap failed, falling back to Open-Meteo:', err.message);
-      forecast = await openMeteo();
-    } catch {
-      if (hit) return hit.value; // serve the last good forecast rather than nothing
-      throw new HttpError(503, 'Weather service temporarily unavailable');
-    }
+    forecast = await fetchForecast(lat, lng);
+  } catch {
+    if (hit) return hit.value;
+    throw new HttpError(503, 'Weather service temporarily unavailable');
   }
   const decorate = (x) => ({ ...x, conditionText: CONDITIONS[x.condition] });
   const value = {

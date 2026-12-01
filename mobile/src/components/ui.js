@@ -1,5 +1,5 @@
 /*
- * Shared UI kit for ZaraiConnect. Tokens live in ../theme.js; the direction is in docs/UI-DIRECTION.md.
+ * Shared UI kit for ZaraiConnect. Tokens live in ../theme.js.
  * All components read the language from useI18n() so Urdu gets right alignment, reversed rows and the right fonts.
  */
 import { useEffect, useState } from 'react';
@@ -31,8 +31,7 @@ const webNoOutline = Platform.OS === 'web' ? { outlineStyle: 'none' } : null;
 /* ---------------------------------------------------------------------------------------------- */
 
 /**
- * Text. `variant` picks a role from TYPE; `size`, `bold`/`weight` override. `num` forces the Latin display
- * face (prices, counts). Right-aligns itself for Urdu.
+ * Text. `variant` picks a role from TYPE. `num` uses the Latin face with tabular figures.
  */
 export function Txt({ variant, style, muted, bold, weight, size, color, center, num, children, ...rest }) {
   const { lang } = useI18n();
@@ -42,8 +41,8 @@ export function Txt({ variant, style, muted, bold, weight, size, color, center, 
   let family;
   let lineHeight;
   if (num) {
-    family = w === 'heavy' ? 'Display-800' : 'Display-700';
-    lineHeight = Math.round(sz * 1.05);
+    family = w === 'regular' ? 'Sans-400' : w === 'semibold' ? 'Sans-600' : 'Sans-700';
+    lineHeight = Math.round(sz * 1.12);
   } else {
     const f = fontFor(lang, { display: role.display, weight: w, size: sz });
     // On the web, Latin letters inside Urdu text (names, units) fall back to Source Sans instead of the browser serif.
@@ -57,6 +56,7 @@ export function Txt({ variant, style, muted, bold, weight, size, color, center, 
           fontFamily: family,
           fontSize: sz,
           lineHeight,
+          fontVariant: num ? ['tabular-nums'] : undefined,
           color: color || (muted ? colors.inkSoft : colors.ink),
           textAlign: center ? 'center' : lang === 'ur' ? 'right' : 'left',
         },
@@ -140,7 +140,7 @@ export function Reveal({ children, delay = 0, style }) {
 const BUTTON = {
   primary: { bg: colors.field, fg: colors.white, border: colors.field },
   tonal: { bg: colors.fieldTint, fg: colors.fieldDeep, border: colors.fieldTint },
-  secondary: { bg: 'transparent', fg: colors.fieldDeep, border: colors.field },
+  secondary: { bg: colors.slip, fg: colors.fieldDeep, border: colors.rule },
   ghost: { bg: 'transparent', fg: colors.field, border: 'transparent' },
   danger: { bg: colors.chilli, fg: colors.white, border: colors.chilli },
   onDark: { bg: colors.wheat, fg: colors.ink, border: colors.wheat },
@@ -184,12 +184,13 @@ function ButtonInner({ v, icon, title, small, loading }) {
 }
 
 /** Square icon-only button with a 48 px target. */
-export function IconButton({ icon, onPress, label, color = colors.ink, style }) {
+export function IconButton({ icon, onPress, label, accessibilityState, color = colors.ink, style }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={accessibilityState}
       hitSlop={4}
       style={({ pressed }) => [{ width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, backgroundColor: pressed ? colors.paperDeep : 'transparent' }, style]}
     >
@@ -205,7 +206,7 @@ export function IconButton({ icon, onPress, label, color = colors.ink, style }) 
 export function Field({ label, error, hint, children }) {
   return (
     <View style={{ marginBottom: space(4) }}>
-      {label ? <Txt weight="semibold" size={14} style={{ marginBottom: 6 }}>{label}</Txt> : null}
+      {label ? <Txt weight="bold" size={14} style={{ marginBottom: 7 }}>{label}</Txt> : null}
       {children}
       {hint && !error ? <Txt size={13} muted style={{ marginTop: 4 }}>{hint}</Txt> : null}
       {error ? (
@@ -324,25 +325,27 @@ function useRtl() {
 }
 
 /** Horizontal filter chips. options: [{ value, label }] */
-export function Chips({ options, value, onChange, style }) {
+export function Chips({ options, value, onChange, style, wrap = false }) {
+  const chips = options.map((o) => {
+    const active = o.value === value;
+    return (
+      <Pressable
+        key={String(o.value)}
+        onPress={() => onChange(o.value)}
+        hitSlop={{ top: 2, bottom: 2 }}
+        accessibilityRole="button"
+        accessibilityState={{ selected: active }}
+        style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && !active && { backgroundColor: colors.paperDeep }]}
+      >
+        {active ? <Icon name="check" size={16} color={colors.white} /> : null}
+        <Txt size={14} weight={active ? 'semibold' : 'regular'} color={active ? colors.white : colors.ink}>{o.label}</Txt>
+      </Pressable>
+    );
+  });
+  if (wrap) return <Row style={[{ flexWrap: 'wrap', gap: 8, paddingVertical: 2 }, style]}>{chips}</Row>;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[{ flexGrow: 0 }, style]} contentContainerStyle={{ gap: 8, paddingVertical: 2, paddingRight: 8 }}>
-      {options.map((o) => {
-        const active = o.value === value;
-        return (
-          <Pressable
-            key={String(o.value)}
-            onPress={() => onChange(o.value)}
-            hitSlop={{ top: 2, bottom: 2 }}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && !active && { backgroundColor: colors.paperDeep }]}
-          >
-            {active ? <Icon name="check" size={16} color={colors.white} /> : null}
-            <Txt size={14} weight={active ? 'semibold' : 'regular'} color={active ? colors.white : colors.ink}>{o.label}</Txt>
-          </Pressable>
-        );
-      })}
+      {chips}
     </ScrollView>
   );
 }
@@ -446,6 +449,29 @@ export function LedgerRow({ label, value, strong, tone, num = true, style }) {
       )}
     </Row>
   );
+}
+
+/** Aligned columns for review lists on larger screens. */
+export function TableRow({ cells, widths, heading = false, onPress }) {
+  const row = (
+    <Row style={{
+      minHeight: heading ? 44 : 68,
+      padding: 13,
+      gap: 12,
+      backgroundColor: heading ? colors.fieldTint : colors.slip,
+      borderColor: colors.rule,
+      borderWidth: 1,
+      borderRadius: radius.md,
+      marginBottom: 6,
+    }}>
+      {cells.map((cell, i) => (
+        <View key={i} style={{ flex: widths[i], minWidth: 0, alignItems: 'stretch' }}>
+          {heading ? <Txt muted size={13} weight="bold">{cell}</Txt> : cell}
+        </View>
+      ))}
+    </Row>
+  );
+  return onPress ? <Pressable accessibilityRole="button" onPress={onPress}>{row}</Pressable> : row;
 }
 
 /** Price as read from a rate board: small currency label, big display numerals, optional unit. */
@@ -569,8 +595,8 @@ export function Section({ title, children, right, style }) {
   return (
     <View style={[{ marginBottom: space(6) }, style]}>
       {title || right ? (
-        <Row between style={{ marginBottom: space(3), minHeight: 28 }}>
-          {title ? <Txt variant="heading" style={{ flexShrink: 1 }}>{title}</Txt> : <View />}
+        <Row between style={{ marginBottom: space(3), minHeight: 32, gap: 10 }}>
+          {title ? <Txt variant="heading" size={21} style={{ flexShrink: 1 }}>{title}</Txt> : <View />}
           {right}
         </Row>
       ) : null}
@@ -587,7 +613,7 @@ export function Section({ title, children, right, style }) {
 export function useColumn(extra) {
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
-  return [{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', padding: wide ? space(6) : space(4), paddingBottom: 120 }, extra];
+  return [{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', padding: wide ? space(8) : space(4), paddingBottom: wide ? 56 : 96 }, extra];
 }
 
 export function useIsWide() {
@@ -601,6 +627,18 @@ export function Screen({ children, scroll = true, refreshControl, style }) {
     <ScrollView style={{ flex: 1, backgroundColor: colors.paper }} contentContainerStyle={column} keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
       {children}
     </ScrollView>
+  );
+}
+
+/** Main content and a secondary panel, stacked on smaller screens. */
+export function PageColumns({ children, aside }) {
+  const wide = useIsWide();
+  const split = wide && Boolean(aside);
+  return (
+    <Row style={{ gap: 16, alignItems: 'flex-start', ...(split ? {} : { flexDirection: 'column' }) }}>
+      <View style={split ? { flex: 1.15, minWidth: 0 } : { alignSelf: 'stretch', maxWidth: wide ? 700 : undefined }}>{children}</View>
+      {aside ? <View style={split ? { flex: 1, minWidth: 0 } : { alignSelf: 'stretch' }}>{aside}</View> : null}
+    </Row>
   );
 }
 
@@ -659,7 +697,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 20,
     borderRadius: radius.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     marginVertical: 4,
   },
   btnSmall: { minHeight: MIN_TOUCH, paddingVertical: 6, paddingHorizontal: 16 },
@@ -667,17 +705,17 @@ const styles = StyleSheet.create({
     minHeight: 52,
     alignItems: 'center',
     backgroundColor: colors.slip,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: colors.rule,
     borderRadius: radius.md,
   },
-  inputFocus: { borderColor: colors.kashi },
+  inputFocus: { borderColor: colors.field },
   inputError: { borderColor: colors.chilli },
   inputText: { flex: 1, minWidth: 0, minHeight: 50, paddingHorizontal: 14, paddingVertical: 10, fontSize: 16, color: colors.ink },
   option: { minHeight: 56, paddingHorizontal: 20, paddingVertical: 12, alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth * 2, borderColor: colors.rule },
   card: {
     borderRadius: radius.lg,
-    padding: space(4),
+    padding: space(5),
     marginBottom: space(3),
     borderWidth: 1,
   },
@@ -687,15 +725,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 16,
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
     backgroundColor: colors.slip,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: colors.rule,
   },
   chipActive: { backgroundColor: colors.field, borderColor: colors.field },
   segWrap: { backgroundColor: colors.paperDeep, borderRadius: radius.md, padding: 3, gap: 3 },
   seg: { flex: 1, minHeight: 44, borderRadius: radius.md - 3, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  segActive: { backgroundColor: colors.field },
+  segActive: { backgroundColor: colors.fieldDeep },
   listRow: { minHeight: 68, paddingHorizontal: 14, paddingVertical: 10, alignItems: 'center' },
   rowIcon: { width: 44, height: 44, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   badge: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6, alignSelf: 'flex-start', alignItems: 'center', gap: 6 },

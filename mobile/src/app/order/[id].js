@@ -8,7 +8,7 @@ import { useApp, useRealtime } from '../../context/AppContext';
 import { pickImages, useLoader, useNow } from '../../hooks';
 import { formatPKR, pick, useI18n } from '../../i18n';
 import { colors, radius } from '../../theme';
-import { Button, Card, Chips, ErrorBox, Icon, Input, LedgerRow, Loading, Perforation, Price, Row, Screen, Section, Segmented, Stepper, StatusBadge, Txt, orderStep } from '../../components/ui';
+import { Button, Card, Chips, ErrorBox, Icon, Input, LedgerRow, Loading, PageColumns, Perforation, Price, Row, Screen, Section, Segmented, Stepper, StatusBadge, Txt, orderStep } from '../../components/ui';
 import PhotoSlot from '../../components/PhotoSlot';
 import { notify, confirmAction } from '../../dialogs';
 
@@ -107,12 +107,8 @@ export default function OrderDetail() {
   const respond = () => run(() => api.upload(`/orders/${id}/respond`, toForm({ note }, { photos })));
   const override = () => run(() => api.post(`/admin/orders/${id}/resolve`, { buyerRefund: Number(refund) || 0, note: note || 'Admin decision' }));
 
-  return (
-    <Screen>
-      <Stack.Screen options={{ title: t('orders') }} />
-
-      {/* The slip: what, how much, and where it stands in escrow. */}
-      <Card style={{ padding: 18 }}>
+  const summary = (
+      <Card tone="tint" style={{ padding: 22 }}>
         <Row between style={{ alignItems: 'flex-start', gap: 8 }}>
           <Txt variant="headline" size={lang === 'ur' ? 26 : 34} style={{ flex: 1 }}>{pick(o.cropName, lang)}</Txt>
           <StatusBadge status={o.status} />
@@ -125,13 +121,21 @@ export default function OrderDetail() {
           <Price value={o.amount} size={40} color={colors.fieldDeep} />
         </Row>
       </Card>
-
+  );
+  const statusAndContact = step >= 0 || other ? (
+    <>
       {step >= 0 ? (
         <Card style={{ paddingVertical: 18 }}>
           <Stepper steps={[t('stepPay'), t('stepEscrow'), t('stepDelivered'), t('stepDone')]} current={step} problem={problem} />
         </Card>
       ) : null}
+    </>
+  ) : null;
 
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: t('orders') }} />
+      <PageColumns aside={statusAndContact}>{summary}</PageColumns>
       {other ? (
         <Card>
           <Txt muted size={13}>{t('contact')} ({role === 'farmer' ? t('buyer') : t('farmer')})</Txt>

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "ZaraiConnect",
+    "name": "Zarai Connect",
     "slug": "zaraiconnect",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,7 +12,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0E2E1C",
+        "backgroundColor": "#17382C",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -22,8 +22,8 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "output": "single",
-      "name": "ZaraiConnect",
-      "themeColor": "#0E2E1C",
+      "name": "Zarai Connect",
+      "themeColor": "#17382C",
       "backgroundColor": "#F4F0E4"
     },
     "plugins": [
@@ -31,21 +31,21 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "ZaraiConnect uses the microphone so you can talk to KisaanAwaaz in Urdu."
+          "microphonePermission": "Zarai Connect uses the microphone so you can talk to KisaanAwaaz in Urdu."
         }
       ],
       "expo-secure-store",
       [
         "expo-image-picker",
         {
-          "cameraPermission": "ZaraiConnect uses the camera to photograph diseased leaves and your crops.",
-          "photosPermission": "ZaraiConnect lets you choose crop photos from your gallery."
+          "cameraPermission": "Zarai Connect uses the camera to photograph diseased leaves and your crops.",
+          "photosPermission": "Zarai Connect lets you choose crop photos from your gallery."
         }
       ],
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "ZaraiConnect uses your location for local weather and to show crops near you."
+          "locationWhenInUsePermission": "Zarai Connect uses your location for local weather and to show crops near you."
         }
       ],
       "expo-font",

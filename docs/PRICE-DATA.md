@@ -51,6 +51,7 @@ Predicting unseen future months is much harder. Tree models cannot extrapolate t
 ## Limits
 
 - **No cotton, sugarcane, pulses, fruit or basmati price history** in this dataset. `POST /predict/price` returns 400 with the supported crops/markets listed rather than inventing a number.
+- For a known district outside the training data, the estimate uses the nearest trained mandi by geographic distance. For example, Attock uses Rawalpindi. The API returns both `district_requested` and `market_used`, and the price screen shows the source market.
 - **Grade does not change the estimate.** AMIS FQP is one average-quality rate per market/day; A/B/C quotes are not published in the source. Remove or relabel the grade selector if graded data is never obtained.
 - **Quantity does not change the estimate.** The published wholesale rate is per maund regardless of how much a farmer wants to sell; bulk discounts would need separate market data.
 - **Data ends 2026-07-31.** Requests with a later month use the last available year (`year_used` in the API response).

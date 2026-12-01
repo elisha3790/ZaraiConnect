@@ -1,7 +1,9 @@
 require('./setup');
 const { describe, test, before, after } = require('node:test');
 const { expect } = require('expect');
-const { buildAdvisories } = require('../src/services/weather');
+const axios = require('axios');
+const config = require('../src/config');
+const { buildAdvisories, getWeather } = require('../src/services/weather');
 const { classify } = require('../src/services/voice/nlu');
 const { normalizePhone } = require('../src/utils/http');
 const { TREATMENTS } = require('../src/data/treatments');
@@ -9,6 +11,64 @@ const labels = require('../../ml-service/labels.json');
 
 const day = (o) => ({ date: '2026-01-01', min: 15, max: 28, rainMm: 0, rainChance: 0, windKmh: 8, humidity: 50, ...o });
 const forecast = (days, current = { humidity: 50 }) => ({ current, daily: days });
+
+function meteoForecast() {
+  return {
+    current: { temperature_2m: 18, relative_humidity_2m: 40, wind_speed_10m: 10, weather_code: 0 },
+    daily: {
+      time: Array.from({ length: 7 }, (_, i) => `2026-01-0${i + 1}`),
+      weather_code: Array(7).fill(0),
+      temperature_2m_min: Array(7).fill(10),
+      temperature_2m_max: Array(7).fill(20),
+      precipitation_sum: Array(7).fill(0),
+      precipitation_probability_max: Array(7).fill(0),
+      wind_speed_10m_max: Array(7).fill(12),
+    },
+  };
+}
+
+describe('weather providers', () => {
+  test('uses standard OpenWeather and extends the forecast with Open-Meteo', async (t) => {
+    config.weather.openWeatherKey = 'weather-test-key';
+    t.after(() => { config.weather.openWeatherKey = ''; });
+    const midnight = Date.UTC(2025, 11, 31, 21) / 1000;
+    const slots = Array.from({ length: 8 }, (_, i) => ({
+      dt: midnight + i * 10800,
+      main: { temp_min: 12 + i, temp_max: 14 + i, humidity: 55 },
+      weather: [{ main: 'Rain' }],
+      wind: { speed: 5 },
+      rain: { '3h': 1 },
+      pop: 0.6,
+    }));
+    const get = t.mock.method(axios, 'get', async (url, options) => {
+      if (url.includes('open-meteo')) return { data: meteoForecast() };
+      expect(options.params.appid).toBe('weather-test-key');
+      if (url.endsWith('/weather')) {
+        return { data: { main: { temp: 26, humidity: 50 }, wind: { speed: 4 }, weather: [{ main: 'Clear' }] } };
+      }
+      expect(url).toMatch(/\/2\.5\/forecast$/);
+      return { data: { city: { timezone: 18000 }, list: slots } };
+    });
+    const result = await getWeather(33.77, 72.37);
+    expect(get.mock.callCount()).toBe(3);
+    expect(result).toMatchObject({ source: 'openweathermap', forecastSource: 'mixed', current: { temp: 26, windKmh: 14.4 } });
+    expect(result.daily).toHaveLength(7);
+    expect(result.daily[0]).toMatchObject({ date: '2026-01-01', min: 12, max: 21, rainMm: 8, rainChance: 60 });
+    expect(result.daily[6]).toMatchObject({ date: '2026-01-07', max: 20 });
+  });
+
+  test('keeps the seven-day forecast available when OpenWeather rejects the key', async (t) => {
+    config.weather.openWeatherKey = 'rejected-key';
+    t.after(() => { config.weather.openWeatherKey = ''; });
+    t.mock.method(axios, 'get', async (url) => {
+      if (url.includes('open-meteo')) return { data: meteoForecast() };
+      throw Object.assign(new Error('Unauthorized'), { response: { status: 401 } });
+    });
+    const result = await getWeather(31.55, 74.34);
+    expect(result.source).toBe('open-meteo');
+    expect(result.daily).toHaveLength(7);
+  });
+});
 
 describe('weather advisories', () => {
   const ids = (f) => buildAdvisories(f).map((a) => a.id);
@@ -80,6 +140,16 @@ describe('validation helpers', () => {
 
 test('every disease class the model can output has a treatment entry', () => {
   const all = Object.entries(labels).filter(([k]) => !k.startsWith('_')).flatMap(([, v]) => v);
-  for (const label of all) expect(TREATMENTS[label]).toBeDefined();
+  for (const label of all) {
+    const entry = TREATMENTS[label];
+    expect(entry).toBeDefined();
+    expect(entry.crop).toBe(label.split('__')[0]);
+    for (const field of [entry.name, entry.symptoms, entry.treatment.method, entry.treatment.fertilizer, entry.treatment.prevention, entry.treatment.care]) {
+      expect(field.en).toBeTruthy();
+      expect(field.ur).toBeTruthy();
+    }
+    expect(entry.sources.length).toBeGreaterThan(0);
+    if (entry.treatment.spray || entry.treatment.organic) expect(entry.safety.ur).toBeTruthy();
+  }
   expect(Object.keys(TREATMENTS).sort()).toEqual([...all].sort());
 });

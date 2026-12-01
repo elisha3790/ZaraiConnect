@@ -1,23 +1,23 @@
 /*
- * Design tokens for ZaraiConnect ("mandi rate board"). See docs/UI-DIRECTION.md.
+ * Shared colors and typography for the ZaraiConnect interface.
  * Legacy names (primary, primaryLight, text, muted, card, ...) stay as aliases so older call sites keep working.
  */
 export const colors = {
-  paper: '#F4F0E4', // page: warm bahi-khata paper
-  slip: '#FCFAF3', // surface: a lighter slip on the paper
-  paperDeep: '#EAE3CF', // pressed / inset areas
-  rule: '#DDD5BF', // hairline
-  ink: '#14241A', // text, dark green-black
-  inkSoft: '#4F5B50', // secondary text
-  field: '#1D6A3A', // primary action green
-  fieldDeep: '#14502B',
-  fieldTint: '#E3EBD6', // green tint surface
-  canal: '#0E2E1C', // dark hero panels
-  canalSoft: '#9DB8A4', // secondary text on canal
-  wheat: '#E3A71F', // the highlight (price on dark, marker, focus)
-  wheatTint: '#F6E7BD',
-  kashi: '#1F4E9E', // escrow / info / links
-  kashiTint: '#DFE8F6',
+  paper: '#F4F6F0',
+  slip: '#FFFFFF',
+  paperDeep: '#E8EDE2',
+  rule: '#DDE5D8',
+  ink: '#1C2D24',
+  inkSoft: '#526357',
+  field: '#326448',
+  fieldDeep: '#214C35',
+  fieldTint: '#E6F0E5',
+  canal: '#17382C',
+  canalSoft: '#C1D7C9',
+  wheat: '#D8E9AA',
+  wheatTint: '#EFF4D9',
+  kashi: '#2F5D72',
+  kashiTint: '#E1EEF2',
   chilli: '#B3392B', // danger
   chilliTint: '#F5DED8',
   amber: '#8F5600', // warning text
@@ -25,32 +25,30 @@ export const colors = {
   white: '#FFFFFF',
 
   // legacy aliases
-  primary: '#1D6A3A',
-  primaryDark: '#0E2E1C',
-  primaryLight: '#E3EBD6',
-  accent: '#E3A71F',
+  primary: '#326448',
+  primaryDark: '#17382C',
+  primaryLight: '#E6F0E5',
+  accent: '#D8E9AA',
   danger: '#B3392B',
   dangerLight: '#F5DED8',
   warning: '#8F5600',
   warningLight: '#F6E4BF',
-  info: '#1F4E9E',
-  infoLight: '#DFE8F6',
-  text: '#14241A',
-  muted: '#4F5B50',
-  border: '#DDD5BF',
-  bg: '#F4F0E4',
-  card: '#FCFAF3',
+  info: '#2F5D72',
+  infoLight: '#E1EEF2',
+  text: '#1C2D24',
+  muted: '#526357',
+  border: '#DDE5D8',
+  bg: '#F4F6F0',
+  card: '#FFFFFF',
 };
 
-export const radius = { sm: 8, md: 12, lg: 14, pill: 999 };
+export const radius = { sm: 8, md: 12, lg: 18, pill: 999 };
 export const space = (n) => n * 4;
 export const MIN_TOUCH = 48;
-export const MAX_WIDTH = 880; // readable column on wide screens
-export const WIDE = 900; // breakpoint where tabs become a rail
+export const MAX_WIDTH = 1120;
+export const WIDE = 960;
 
 export const FONT_FILES = {
-  'Display-700': require('@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_700Bold.ttf'),
-  'Display-800': require('@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_800ExtraBold.ttf'),
   'Sans-400': require('@expo-google-fonts/source-sans-3/400Regular/SourceSans3_400Regular.ttf'),
   'Sans-600': require('@expo-google-fonts/source-sans-3/600SemiBold/SourceSans3_600SemiBold.ttf'),
   'Sans-700': require('@expo-google-fonts/source-sans-3/700Bold/SourceSans3_700Bold.ttf'),
@@ -63,12 +61,12 @@ export const FONT_FILES = {
 
 /*
  * Type roles. size is in sp (scales with the phone's font setting).
- * display = Big Shoulders (Latin) / Nastaliq (Urdu); everything else = Source Sans 3 / Naskh.
+ * Urdu headlines use Nastaliq. Naskh and Source Sans keep long labels and figures legible.
  */
 export const TYPE = {
-  hero: { size: 44, display: true, weight: 'heavy', lh: 1.0 },
-  headline: { size: 30, display: true, weight: 'bold', lh: 1.1 },
-  title: { size: 22, display: true, weight: 'bold', lh: 1.2 },
+  hero: { size: 44, display: true, weight: 'heavy', lh: 1.07 },
+  headline: { size: 32, display: true, weight: 'bold', lh: 1.12 },
+  title: { size: 23, display: true, weight: 'bold', lh: 1.22 },
   heading: { size: 18, weight: 'bold', lh: 1.3 },
   body: { size: 16, weight: 'regular', lh: 1.45 },
   small: { size: 14, weight: 'regular', lh: 1.4 },
@@ -82,8 +80,7 @@ export function fontFor(lang, { display = false, weight = 'regular', size }) {
     if (display && size >= 20) return { fontFamily: weight === 'regular' ? 'Nastaliq-400' : 'Nastaliq-700', lineMul: 1.95 };
     return { fontFamily: weight === 'regular' ? 'Naskh-400' : weight === 'semibold' ? 'Naskh-600' : 'Naskh-700', lineMul: 1.75 };
   }
-  if (display) return { fontFamily: weight === 'heavy' ? 'Display-800' : 'Display-700', lineMul: 1 };
-  return { fontFamily: weight === 'regular' ? 'Sans-400' : weight === 'semibold' ? 'Sans-600' : 'Sans-700', lineMul: 1 };
+  return { fontFamily: weight === 'regular' && !display ? 'Sans-400' : weight === 'semibold' ? 'Sans-600' : 'Sans-700', lineMul: 1 };
 }
 
 export const ADVISORY_COLORS = {

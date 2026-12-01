@@ -6,7 +6,7 @@ import { useApp, useRealtime } from '../../context/AppContext';
 import { useLoader } from '../../hooks';
 import { formatPKR, pick, useI18n } from '../../i18n';
 import { colors } from '../../theme';
-import { Button, Card, Empty, ErrorBox, Icon, Price, Reveal, Row, Segmented, SkeletonList, StatusBadge, Txt, orderStep, useColumn } from '../../components/ui';
+import { Button, Card, Empty, ErrorBox, Icon, Price, Reveal, Row, Segmented, SkeletonList, StatusBadge, Txt, orderStep, useColumn, useIsWide } from '../../components/ui';
 
 /** Thin four-part progress track for the escrow stages. */
 function Track({ status }) {
@@ -78,6 +78,7 @@ export default function Orders() {
   const { t } = useI18n();
   const { user } = useApp();
   const column = useColumn();
+  const wide = useIsWide();
   const isBuyer = user?.role === 'buyer';
   const [view, setView] = useState('orders');
   const orders = useLoader(() => api.get('/orders'), []);
@@ -95,12 +96,16 @@ export default function Orders() {
 
   return (
     <FlatList
+      key={wide ? 'order-grid' : 'order-list'}
+      numColumns={wide ? 2 : 1}
+      columnWrapperStyle={wide ? { gap: 14 } : undefined}
       style={{ backgroundColor: colors.paper }}
       contentContainerStyle={column}
       refreshControl={<RefreshControl refreshing={current.refreshing} onRefresh={current.refresh} tintColor={colors.field} colors={[colors.field]} />}
       ListHeaderComponent={
         <>
           {isBuyer ? (
+            <Card>
             <Segmented
               value={view}
               onChange={setView}
@@ -108,8 +113,8 @@ export default function Orders() {
                 { value: 'orders', label: t('orders') },
                 { value: 'bids', label: t('myBids') },
               ]}
-              style={{ marginBottom: 16 }}
             />
+            </Card>
           ) : null}
           <ErrorBox error={current.error} onRetry={current.reload} />
           {current.loading ? <SkeletonList count={2} /> : null}
@@ -118,7 +123,7 @@ export default function Orders() {
       data={current.data?.items || []}
       keyExtractor={(x) => x._id || x.id}
       renderItem={({ item, index }) => (
-        <Reveal delay={index < 6 ? index * 40 : 0}>{showingBids ? <BidRow b={item} onWithdraw={withdraw} /> : <OrderRow o={item} />}</Reveal>
+        <Reveal delay={index < 6 ? index * 40 : 0} style={{ flex: 1 }}>{showingBids ? <BidRow b={item} onWithdraw={withdraw} /> : <OrderRow o={item} />}</Reveal>
       )}
       ListEmptyComponent={!current.loading ? <Empty text={t('noOrders')} icon={showingBids ? 'gavel' : 'receipt-text-outline'} /> : null}
     />

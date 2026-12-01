@@ -6,6 +6,11 @@ const db = require('../src/db');
 const { createApp } = require('../src/app');
 const { Order, Transaction } = require('../src/models');
 const escrow = require('../src/services/escrow');
+const config = require('../src/config');
+const ml = require('../src/services/mlClient');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { UPLOAD_DIR } = require('../src/middleware/upload');
 
 let app;
 
@@ -39,6 +44,49 @@ before(async () => {
   app = createApp();
 });
 after(() => db.disconnect());
+
+test('disease scans show a localized plan only when the original prediction is decisive', async (t) => {
+  const farmer = await register('farmer.scan@example.com', 'farmer_scan', { role: 'farmer' });
+  const leafBlast = 'rice__leaf_blast';
+  const brownSpot = 'rice__brown_spot';
+  const predict = t.mock.method(ml, 'predictDisease', async () => null);
+  const catalog = await request(app).get('/api/disease/treatments').set(auth(farmer.token)).expect(200);
+  expect(catalog.body.items.find((guide) => guide.name.en === 'Cotton leaf curl disease').treatment.organic.ur).toBeTruthy();
+
+  async function scan(rawConfidence, runnerUp) {
+    predict.mock.mockImplementation(async () => ({
+      label: leafBlast,
+      raw_confidence: rawConfidence,
+      confidence: 1 - runnerUp,
+      top: [
+        { label: leafBlast, confidence: 1 - runnerUp, raw_confidence: rawConfidence },
+        { label: brownSpot, confidence: runnerUp, raw_confidence: rawConfidence * runnerUp / (1 - runnerUp) },
+      ],
+    }));
+    const response = await request(app).post('/api/disease/detect').set(auth(farmer.token))
+      .field('crop', 'rice')
+      .attach('image', Buffer.from('stubbed image'), { filename: 'leaf.jpg', contentType: 'image/jpeg' })
+      .expect(200);
+    await fs.unlink(path.join(UPLOAD_DIR, path.basename(response.body.image)));
+    return response.body;
+  }
+
+  const diagnosed = await scan(0.78, 0.2);
+  expect(diagnosed.treatment.crop).toBe('rice');
+  expect(diagnosed.treatment.treatment.spray.en).toMatch(/Azoxystrobin/);
+  expect(diagnosed.treatment.treatment.prevention.ur).toBeTruthy();
+  expect(diagnosed.message).toBeNull();
+
+  const weak = await scan(0.28, 0.05);
+  expect(weak.confident).toBe(false);
+  expect(weak.confidence).toBe(0.28);
+  expect(weak.treatment).toBeNull();
+  expect(weak.message.en).toMatch(/uncertain/);
+
+  const ambiguous = await scan(0.52, 0.46);
+  expect(ambiguous.confident).toBe(false);
+  expect(ambiguous.treatment).toBeNull();
+});
 
 describe('auth', () => {
   test('registers with email + username + password, then logs in with either identifier', async () => {
@@ -181,6 +229,138 @@ describe('marketplace + bidding + escrow', () => {
     await Order.updateOne({ _id: id }, { inspectionDeadline: new Date(0) });
     await escrow.sweep();
     expect(await Transaction.countDocuments({ order: id, type: 'release' })).toBe(1);
+  });
+});
+
+describe('KisaanAwaaz listing conversation', () => {
+  const ask = (token, text, listingDraft) => request(app).post('/api/voice/query')
+    .set(auth(token)).send({ text, listingDraft, lang: 'ur' }).expect(200);
+
+  test('returns Gemini-generated text and passes recent context for follow-ups', async (t) => {
+    const farmer = await register('voice.chat@example.com', 'voice_chat', { role: 'farmer' });
+    config.gemini.apiKey = 'test-gemini-key';
+    t.after(() => { config.gemini.apiKey = ''; });
+    const history = [{ user: 'What is crop rotation?', assistant: 'It means growing different crops in sequence.' }];
+    const message = 'Why does it help the soil?';
+    const answer = 'Rotating crops can improve soil structure and break pest cycles.';
+    t.mock.method(globalThis, 'fetch', async (_url, options) => {
+      const body = JSON.parse(options.body);
+      expect(JSON.parse(body.contents[0].parts[0].text)).toEqual({ history, message });
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: 'chat', crop: 'none', district: 'none', answer }) }] } }] });
+    });
+    const reply = await request(app).post('/api/voice/query').set(auth(farmer.token))
+      .send({ mode: 'chat', text: message, history, lang: 'en' }).expect(200);
+    expect(reply.body).toMatchObject({ replySource: 'gemini', engine: 'gemini', reply: { en: answer }, action: null, audio: null });
+  });
+
+  test('routes a Gemini chat action through the existing farmer listing workflow', async (t) => {
+    const farmer = await register('voice.chat.listing@example.com', 'voice_chat_listing', { role: 'farmer' });
+    config.gemini.apiKey = 'test-gemini-key';
+    t.after(() => { config.gemini.apiKey = ''; });
+    t.mock.method(globalThis, 'fetch', async () => Response.json({
+      candidates: [{ content: { parts: [{ text: '{"intent":"create_listing","crop":"wheat","district":"none","answer":"Published"}' }] } }],
+    }));
+    const reply = await request(app).post('/api/voice/query').set(auth(farmer.token))
+      .send({ mode: 'chat', text: 'I want to sell wheat', lang: 'en' }).expect(200);
+    expect(reply.body).toMatchObject({ intent: 'create_listing', engine: 'gemini', replySource: 'app', action: null });
+    expect(reply.body.reply.en).toMatch(/How many maunds/);
+    expect(reply.body.listingDraft).toBeDefined();
+  });
+
+  test('uses Gemini for unfamiliar phrasing and keeps listing confirmation local', async (t) => {
+    const farmer = await register('voice.intent@example.com', 'voice_intent', { role: 'farmer' });
+    const text = 'مجھے اپنی پیداوار کے لیے گاہک چاہیے';
+    config.gemini.apiKey = 'test-gemini-key';
+    t.after(() => { config.gemini.apiKey = ''; });
+    const gemini = t.mock.method(globalThis, 'fetch', async (_url, options) => {
+      const body = JSON.parse(options.body);
+      expect(body.contents[0].parts).toEqual([{ text }]);
+      expect(body.generationConfig.responseSchema.properties.intent.enum).toContain('create_listing');
+      return Response.json({ candidates: [{ content: { parts: [{ text: '{"intent":"create_listing","crop":"none","district":"none"}' }] } }] });
+    });
+    const draft = await ask(farmer.token, text);
+    expect(draft.body).toMatchObject({ intent: 'create_listing', engine: 'gemini' });
+    expect(draft.body.listingDraft).toBeDefined();
+    const premature = await ask(farmer.token, 'publish', draft.body.listingDraft);
+    expect(premature.body).toMatchObject({ intent: 'create_listing', engine: 'built-in', action: null });
+    expect(premature.body.reply.en).toBe('Which crop are you selling?');
+    expect(gemini.mock.callCount()).toBe(1);
+  });
+
+  test('enables the microphone with a Gemini key and routes an Urdu transcript', async (t) => {
+    const farmer = await register('voice.audio@example.com', 'voice_audio', { role: 'farmer' });
+    config.gemini.apiKey = 'test-gemini-key';
+    t.after(() => { config.gemini.apiKey = ''; });
+    const transcript = 'مجھے گندم بیچنی ہے';
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      expect(url).toMatch(/generativelanguage\.googleapis\.com/);
+      expect(options.headers['x-goog-api-key']).toBe('test-gemini-key');
+      const audio = JSON.parse(options.body).contents[0].parts[0].inlineData;
+      expect(audio.mimeType).toBe('audio/wav');
+      expect(Buffer.from(audio.data, 'base64').toString('ascii', 0, 4)).toBe('RIFF');
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ transcript }) }] } }] });
+    });
+    const wav = Buffer.alloc(44 + 3200);
+    wav.write('RIFF', 0);
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(16000, 24);
+    wav.writeUInt32LE(32000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(3200, 40);
+
+    await request(app).get('/api/voice/status').set(auth(farmer.token))
+      .expect(200, { speechToText: true, serverTts: false });
+    const reply = await request(app).post('/api/voice/query').set(auth(farmer.token))
+      .field('lang', 'ur').attach('audio', wav, { filename: 'voice.wav', contentType: 'audio/wav' }).expect(200);
+    expect(reply.body).toMatchObject({ transcript, intent: 'create_listing', params: { crop: 'wheat' } });
+    expect(reply.body.listingDraft).toBeDefined();
+  });
+
+  test('only publishes a reviewed farmer draft and retries without duplicating it', async () => {
+    const farmer = await register('voice.farmer@example.com', 'voice_farmer', { role: 'farmer', district: 'attock' });
+    const otherFarmer = await register('voice.other@example.com', 'voice_other', { role: 'farmer' });
+    const buyer = await register('voice.buyer@example.com', 'voice_buyer');
+    const rejected = await ask(buyer.token, 'مجھے گندم بیچنی ہے');
+    expect(rejected.body.listingDraft).toBeUndefined();
+
+    const start = await ask(farmer.token, 'مجھے گندم بیچنی ہے');
+    const premature = await ask(farmer.token, 'شائع کرو', start.body.listingDraft);
+    expect(premature.body.reply.en).toMatch(/How many maunds/);
+    const quantity = await ask(farmer.token, 'پچاس من', premature.body.listingDraft);
+    const ambiguous = await ask(farmer.token, '3000 or 3500', quantity.body.listingDraft);
+    expect(ambiguous.body.reply.en).toMatch(/What is your asking price/);
+    const reviewed = await ask(farmer.token, 'تین ہزار پانچ سو روپے', ambiguous.body.listingDraft);
+    expect(reviewed.body.reply.en).toMatch(/50 maunds of Wheat in Attock, at PKR 3500 per maund/);
+    const draft = reviewed.body.listingDraft;
+
+    const empty = await request(app).get('/api/listings/mine').set(auth(farmer.token)).expect(200);
+    expect(empty.body.items).toHaveLength(0);
+    const wrongOwner = await ask(otherFarmer.token, 'شائع کرو', draft);
+    expect(wrongOwner.body.action).toBeNull();
+    await request(app).get('/api/listings/mine').set(auth(draft)).expect(401);
+
+    const [published, retried] = await Promise.all([ask(farmer.token, 'شائع کرو', draft), ask(farmer.token, 'publish', draft)]);
+    expect(retried.body.action).toEqual(published.body.action);
+    expect(published.body.action.screen).toBe('Listing');
+    const mine = await request(app).get('/api/listings/mine').set(auth(farmer.token)).expect(200);
+    expect(mine.body.items).toHaveLength(1);
+    expect(mine.body.items[0]).toMatchObject({ crop: 'wheat', quantity: 50, askingPrice: 3500, grade: 'B', images: [] });
+  });
+
+  test('allows cancelling a draft before publishing', async () => {
+    const farmer = await register('voice.cancel@example.com', 'voice_cancel', { role: 'farmer' });
+    const start = await ask(farmer.token, 'sell a crop');
+    const cancelled = await ask(farmer.token, 'منسوخ کرو', start.body.listingDraft);
+    expect(cancelled.body.reply.en).toBe('Listing draft cancelled.');
+    expect(cancelled.body.listingDraft).toBeUndefined();
+    const mine = await request(app).get('/api/listings/mine').set(auth(farmer.token)).expect(200);
+    expect(mine.body.items).toHaveLength(0);
   });
 });
 

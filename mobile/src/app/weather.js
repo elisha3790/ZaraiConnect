@@ -1,36 +1,53 @@
 /* 7-day weather with farming advisories (spray windows, frost, heat, heavy rain, fungal risk). */
-import { RefreshControl, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { ImageBackground, RefreshControl, StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { api } from '../api/client';
+import { useApp } from '../context/AppContext';
+import { fieldPhotos } from '../cropPhotos';
 import { useLoader } from '../hooks';
 import { pick, useI18n } from '../i18n';
 import { ADVISORY_COLORS, colors, radius } from '../theme';
-import { Card, ErrorBox, Icon, Loading, Row, Screen, Section, Txt, wxIcon } from '../components/ui';
-import { FieldRows } from '../components/Mark';
+import { Card, ErrorBox, Icon, Loading, PageColumns, Row, Screen, Section, Select, Txt, wxIcon } from '../components/ui';
 
 export default function Weather() {
+  const { t } = useI18n();
+  const { user, districtOptions, districtName } = useApp();
+  const { lat, lng } = useLocalSearchParams();
+  const [city, setCity] = useState('');
+  const hasRequestedLocation = typeof lat === 'string' && typeof lng === 'string';
+  const defaultLabel = hasRequestedLocation ? t('weatherRequestedLocation')
+    : user?.district ? t('weatherProfileCity', { city: districtName(user.district) })
+      : t('weatherProfileLocation');
+  const query = city ? { district: city } : hasRequestedLocation ? { lat, lng } : {};
+
+  return (
+    <WeatherForecast key={JSON.stringify(query)} query={query}>
+      <Card style={{ paddingBottom: 4 }}><Select
+        label={t('weatherCity')}
+        value={city}
+        options={[{ value: '', label: defaultLabel }, ...districtOptions]}
+        onChange={setCity}
+      /></Card>
+    </WeatherForecast>
+  );
+}
+
+function WeatherForecast({ query, children }) {
   const { t, lang } = useI18n();
-  const params = useLocalSearchParams();
   const { data: w, error, loading, refreshing, refresh, reload } = useLoader(
-    () => api.get('/weather', params.lat ? { lat: params.lat, lng: params.lng } : {}),
-    [params.lat, params.lng]
+    () => api.get('/weather', query)
   );
   const dayName = (d) => new Date(`${d}T00:00:00`).toLocaleDateString(lang === 'ur' ? 'ur-PK' : 'en-PK', { weekday: 'short', day: 'numeric' });
   const lo = w ? Math.min(...w.daily.map((d) => d.min)) : 0;
   const hi = w ? Math.max(...w.daily.map((d) => d.max)) : 1;
   const span = Math.max(1, hi - lo);
+  const sources = { openweathermap: 'OpenWeather', 'open-meteo': 'Open-Meteo', mixed: 'OpenWeather + Open-Meteo' };
 
-  return (
-    <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.field} colors={[colors.field]} />}>
-      <Stack.Screen options={{ title: t('weather') }} />
-      {loading ? <Loading inline /> : null}
-      <ErrorBox error={error} onRetry={reload} />
-      {w ? (
+  const conditions = w ? (
         <>
-          <View style={styles.hero}>
-            <View style={styles.rows} pointerEvents="none">
-              <FieldRows rowOpacity={0.22} sunColor="transparent" horizon={0.6} />
-            </View>
+          <ImageBackground source={fieldPhotos.weather} resizeMode="cover" style={styles.hero} imageStyle={styles.bannerPhoto}>
+            <View style={styles.scrim} pointerEvents="none" />
             <Row between style={{ alignItems: 'flex-start' }}>
               <View>
                 <Txt size={14} weight="semibold" color={colors.canalSoft}>{t('today')}</Txt>
@@ -52,7 +69,7 @@ export default function Weather() {
                 <Txt color={colors.canalSoft}>{t('wind')} <Txt num weight="bold" size={17} color={colors.white}>{Math.round(w.current.windKmh)}</Txt> km/h</Txt>
               </Row>
             </Row>
-          </View>
+          </ImageBackground>
 
           <Section title={t('farmAdvice')}>
             {w.advisories.map((a) => {
@@ -67,8 +84,10 @@ export default function Weather() {
               );
             })}
           </Section>
-
-          <Section title={t('next7Days')}>
+        </>
+  ) : null;
+  const forecast = w ? (
+          <Section title={t('nextWeatherDays', { count: w.daily.length })}>
             <Card style={{ paddingVertical: 8 }}>
               {w.daily.map((d, i) => (
                 <Row key={d.date} style={[styles.day, i > 0 && { borderTopWidth: 1, borderTopColor: colors.rule }]}>
@@ -88,17 +107,30 @@ export default function Weather() {
                 </Row>
               ))}
             </Card>
-            <Txt muted size={12}>Source: {w.source}</Txt>
+            <Txt muted size={12}>{t('weatherSource')} · {sources[w.source] || w.source}</Txt>
+            {w.forecastSource ? (
+              <Txt muted size={12}>{t('weatherForecastSource')} · {sources[w.forecastSource]}</Txt>
+            ) : null}
           </Section>
-        </>
-      ) : null}
+  ) : null;
+
+  return (
+    <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.field} colors={[colors.field]} />}>
+      <Stack.Screen options={{ title: t('weather') }} />
+      <PageColumns aside={forecast}>
+        {children}
+        {loading ? <Loading inline /> : null}
+        <ErrorBox error={error} onRetry={reload} />
+        {conditions}
+      </PageColumns>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   hero: { backgroundColor: colors.canal, borderRadius: radius.lg, padding: 20, marginBottom: 24, overflow: 'hidden' },
-  rows: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '70%' },
+  bannerPhoto: { width: '100%', height: '100%' },
+  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(13, 37, 27, 0.66)' },
   advice: { borderRadius: radius.lg, padding: 14, marginBottom: 10 },
   day: { minHeight: 52, paddingVertical: 6, gap: 6 },
   rangeTrack: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.paperDeep, marginHorizontal: 4, minWidth: 40 },

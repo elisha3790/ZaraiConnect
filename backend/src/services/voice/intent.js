@@ -1,6 +1,7 @@
-/* Intent detection: Dialogflow CX when configured, falling back to the built-in Urdu classifier. */
+/* Dialogflow and local matching handle known commands; Gemini interprets unfamiliar phrasing. */
 const config = require('../../config');
 const { dialogflowClient } = require('./google');
+const { classifyWithGemini } = require('./gemini');
 const nlu = require('./nlu');
 
 function structValue(v) {
@@ -47,8 +48,20 @@ async function fromDialogflow(text, sessionId) {
 
 async function detectIntent(text, sessionId) {
   const df = await fromDialogflow(text, sessionId);
-  if (df && df.intent in nlu.INTENTS) return df;
-  return { ...nlu.classify(text), engine: 'built-in' };
+  if (df && Object.hasOwn(nlu.INTENTS, df.intent)) return df;
+  const local = nlu.classify(text);
+  if (local.intent === 'unknown' || local.confidence < 0.5) {
+    const match = await classifyWithGemini(text);
+    if (match) {
+      return {
+        ...local,
+        intent: match.intent,
+        params: { ...local.params, crop: match.crop || local.params.crop, district: match.district || local.params.district },
+        engine: 'gemini',
+      };
+    }
+  }
+  return { ...local, engine: 'built-in' };
 }
 
 module.exports = { detectIntent };

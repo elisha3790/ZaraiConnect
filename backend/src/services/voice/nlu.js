@@ -27,7 +27,7 @@ const INTENTS = {
   create_listing: {
     priority: 6,
     keywords: ['بیچنا', 'بیچنی', 'بیچنے', 'بیچ', 'فروخت', 'اشتہار', 'لسٹ', 'لگانا',
-      'bechna', 'bechni', 'bechne', 'sell', 'farokht', 'farokhat', 'listing', 'ishtehar'],
+      'bech', 'bechna', 'bechni', 'bechne', 'sell', 'farokht', 'farokhat', 'listing', 'ishtehar'],
     phrases: ['مجھے گندم بیچنی ہے', 'پچاس من کپاس فروخت کرنی ہے', 'نیا اشتہار لگاؤ', 'mujhe gandum bechni hai', 'i want to sell rice'],
   },
   my_orders: {
@@ -67,9 +67,11 @@ const INTENTS = {
 const URDU_DIGITS = { '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9', '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9' };
 
 const NUMBER_WORDS = {
-  ایک: 1, تین: 3, چار: 4, پانچ: 5, چھ: 6, سات: 7, آٹھ: 8, نو: 9, دس: 10, بیس: 20, تیس: 30, چالیس: 40, پچاس: 50,
+  ایک: 1, دو: 2, تین: 3, چار: 4, پانچ: 5, چھ: 6, سات: 7, آٹھ: 8, نو: 9, دس: 10, بیس: 20, تیس: 30, چالیس: 40, پچاس: 50,
   ساٹھ: 60, ستر: 70, اسی: 80, نوے: 90, سو: 100,
-  ek: 1, teen: 3, char: 4, panch: 5, chay: 6, saat: 7, aath: 8, das: 10, bees: 20, tees: 30, chalees: 40, pachas: 50, sau: 100,
+  ek: 1, do: 2, teen: 3, char: 4, panch: 5, chay: 6, saat: 7, aath: 8, das: 10, bees: 20, tees: 30, chalees: 40, pachas: 50, sau: 100,
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
 };
 
 function normalize(text) {
@@ -77,7 +79,9 @@ function normalize(text) {
     .toLowerCase()
     .replace(/[ً-ْٰ]/g, '') // Arabic diacritics
     .replace(/[۰-۹٠-٩]/g, (d) => URDU_DIGITS[d])
-    .replace(/[؟?!،,.]/g, ' ')
+    .replace(/(?<=\d)[,٬](?=\d{3}(?!\d))/g, '')
+    .replace(/٫/g, '.')
+    .replace(/(?<!\d)\.|\.(?!\d)|[؟?!،,]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -119,6 +123,19 @@ function extractNumber(tokens) {
   return null;
 }
 
+// A follow-up expects one amount. Parse the whole number phrase so "تین ہزار پانچ سو"
+// cannot be mistaken for three, and reject replies containing ambiguous extra amounts.
+function parseAmount(rawText) {
+  const words = normalize(rawText).replace(/\s+(?:روپے|روپیہ|rupay|rupees|rs|pkr|من|مَن|mann|maunds?)(?:\s+(?:فی من|per maund))?$/, '');
+  if (/^\d+(?:\.\d+)?$/.test(words)) return Number(words);
+  const match = words.match(/^(?:(\S+)\s+(?:ہزار|hazar|hazaar|thousand)(?:\s+|$))?(?:(\S+)\s+(?:سو|sau|hundred)(?:\s+|$))?(\S+)?$/);
+  if (!match) return null;
+  const number = (word) => /^\d+$/.test(word) ? Number(word) : Object.hasOwn(NUMBER_WORDS, word) ? NUMBER_WORDS[word] : NaN;
+  const [, thousands, hundreds, remainder] = match;
+  const value = (thousands ? number(thousands) * 1000 : 0) + (hundreds ? number(hundreds) * 100 : 0) + (remainder ? number(remainder) : 0);
+  return Number.isFinite(value) && value >= 1 ? value : null;
+}
+
 function classify(rawText) {
   const text = normalize(rawText);
   const tokens = tokensOf(text);
@@ -141,4 +158,4 @@ function classify(rawText) {
   };
 }
 
-module.exports = { classify, normalize, INTENTS };
+module.exports = { classify, normalize, parseAmount, INTENTS };

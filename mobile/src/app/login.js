@@ -1,8 +1,8 @@
 /* Email + username/password login. Registration also takes a name, role, district and optional contact number. */
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Button, Icon, Input, Row, Screen, Segmented, Select, Txt } from '../components/ui';
-import { LogoMark } from '../components/Mark';
+import { Button, Icon, Input, Row, Segmented, Select, Txt } from '../components/ui';
+import AuthFrame from '../components/AuthFrame';
 import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { getPosition } from '../hooks';
@@ -14,8 +14,7 @@ function Header({ title, sub }) {
   const { lang } = useI18n();
   return (
     <View style={{ marginBottom: 24 }}>
-      <LogoMark size={48} />
-      <Txt variant="headline" size={lang === 'ur' ? 28 : 36} style={{ marginTop: 16 }}>{title}</Txt>
+      <Txt variant="headline" size={lang === 'ur' ? 28 : 34}>{title}</Txt>
       {sub ? <Txt muted style={{ marginTop: 4 }}>{sub}</Txt> : null}
     </View>
   );
@@ -48,6 +47,7 @@ export default function Login() {
   }
 
   async function submit() {
+    if (busy || (mode === 'login' && (!identifier.trim() || !password))) return;
     setBusy(true);
     setErrors({});
     try {
@@ -75,7 +75,7 @@ export default function Login() {
   }
 
   return (
-    <Screen>
+    <AuthFrame compact>
       <Header
         title={mode === 'login' ? t('signIn') : t('newAccount')}
         sub={mode === 'login' ? t('signInSub') : t('createAccountSub')}
@@ -110,6 +110,8 @@ export default function Login() {
             placeholder={t('passwordHint')}
             secureTextEntry
             keyboardType="default"
+            returnKeyType="go"
+            onSubmitEditing={submit}
             autoCapitalize="none"
             error={errors.password}
           />
@@ -218,6 +220,6 @@ export default function Login() {
           />
         </>
       )}
-    </Screen>
+    </AuthFrame>
   );
 }

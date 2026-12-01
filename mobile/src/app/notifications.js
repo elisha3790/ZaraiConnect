@@ -4,8 +4,8 @@ import { api } from '../api/client';
 import { useApp } from '../context/AppContext';
 import { useLoader } from '../hooks';
 import { pick, useI18n } from '../i18n';
-import { colors } from '../theme';
-import { Button, Card, Empty, Row, Txt, useColumn } from '../components/ui';
+import { colors, radius } from '../theme';
+import { Button, Card, Empty, Icon, Row, Txt, useColumn } from '../components/ui';
 
 export default function Notifications() {
   const { t, lang } = useI18n();
@@ -45,7 +45,9 @@ export default function Notifications() {
       renderItem={({ item: n }) => (
         <Card onPress={() => open(n)} tone={n.read ? 'default' : 'tint'}>
           <Row style={{ gap: 10, alignItems: 'flex-start' }}>
-            {!n.read ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.wheat, marginTop: 7 }} /> : null}
+            <View style={{ width: 38, height: 38, borderRadius: radius.md, backgroundColor: n.read ? colors.paperDeep : colors.wheat, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={n.read ? 'bell-outline' : 'bell-ring-outline'} size={19} color={colors.fieldDeep} />
+            </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Txt weight="bold" size={16}>{pick(n.title, lang)}</Txt>
               <Txt>{pick(n.body, lang)}</Txt>

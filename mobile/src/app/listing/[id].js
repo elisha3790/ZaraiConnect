@@ -1,14 +1,13 @@
 /* Listing detail with live bidding (Socket.IO). Buyers bid; the farmer accepts or rejects. */
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { api } from '../../api/client';
-import { fileUrl } from '../../config';
 import { useApp, useRealtime } from '../../context/AppContext';
 import { useLoader } from '../../hooks';
 import { formatPKR, pick, useI18n } from '../../i18n';
-import { colors } from '../../theme';
-import { Badge, Button, Card, ErrorBox, Icon, Input, LedgerRow, Loading, Price, Row, Screen, Section, Stamp, StatusBadge, Txt } from '../../components/ui';
+import { colors, radius } from '../../theme';
+import { Badge, Button, Card, ErrorBox, Icon, Input, LedgerRow, Loading, PageColumns, Price, Row, Screen, Section, Stamp, StatusBadge, Txt } from '../../components/ui';
 import CropTile from '../../components/CropTile';
 import RateRuler, { RulerVerdict } from '../../components/RateRuler';
 import { notify, confirmAction } from '../../dialogs';
@@ -36,17 +35,21 @@ function BidItem({ bid, isOwner, listingActive, onAccept, onReject }) {
   );
 }
 
-/** Photo carousel, or a crop tile when the seller added no photos. Fills the readable column. */
+/** Preserve the seller's photo carousel and show a labeled reference when photos are unavailable. */
 function Hero({ l, name }) {
   const [w, setW] = useState(0);
+  const uploads = (l.images || []).filter(Boolean);
+  const height = w ? Math.max(212, Math.min(348, Math.round(w * 0.62))) : 212;
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ width: '100%' }}>
-      {!w ? <View style={{ height: 200 }} /> : !l.images?.length ? (
-        <CropTile cropId={l.crop} name={name} width={w} height={200} big />
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ width: '100%', borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.paperDeep }}>
+      {uploads.length < 2 ? (
+        <CropTile cropId={l.crop} name={name} upload={uploads[0]} height={height} markReference />
+      ) : !w ? (
+        <View style={{ height }} />
       ) : (
         <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ width: w }}>
-          {l.images.map((src) => (
-            <Image key={src} source={{ uri: fileUrl(src) }} style={{ width: w, height: 260 }} resizeMode="cover" accessibilityIgnoresInvertColors />
+          {uploads.map((src, index) => (
+            <CropTile key={`${src}-${index}`} cropId={l.crop} name={name} upload={src} width={w} height={height} markReference style={{ borderRadius: 0 }} />
           ))}
         </ScrollView>
       )}
@@ -126,12 +129,8 @@ export default function ListingDetail() {
   const ai = l.aiPrice?.predicted ? l.aiPrice : null;
   const bidValue = Number(price);
 
-  return (
-    <Screen style={{ padding: 0, paddingBottom: 120 }}>
-      <Stack.Screen options={{ title: pick(l.cropName, lang) }} />
-      <Hero l={l} name={pick(l.cropName, lang)} />
-
-      <View style={{ padding: 16 }}>
+  const summary = (
+      <View>
         <Row between style={{ alignItems: 'flex-start', gap: 8 }}>
           <Txt variant="headline" size={lang === 'ur' ? 28 : 38} style={{ flex: 1 }}>{pick(l.cropName, lang)}</Txt>
           <StatusBadge status={l.status} />
@@ -142,7 +141,7 @@ export default function ListingDetail() {
           <Badge label={pick(l.districtName, lang)} color={colors.inkSoft} bg={colors.paperDeep} />
         </Row>
 
-        <Card style={{ marginTop: 16, padding: 18 }}>
+        <Card tone="tint" style={{ marginTop: 14 }}>
           <Txt size={13} weight="semibold" muted>{t('rulerAsk')}</Txt>
           <Price value={l.askingPrice} size={46} unit={t('maund')} />
           {ai ? (
@@ -155,7 +154,14 @@ export default function ListingDetail() {
             </View>
           ) : null}
         </Card>
+      </View>
+  );
 
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: pick(l.cropName, lang) }} />
+      <PageColumns aside={summary}><Hero l={l} name={pick(l.cropName, lang)} /></PageColumns>
+      <View style={{ marginTop: 12 }}>
         {l.description ? <Txt style={{ marginTop: 4, marginBottom: 8 }}>{l.description}</Txt> : null}
         <Row style={{ gap: 6, marginBottom: 16 }}>
           <Icon name="account-outline" size={18} color={colors.inkSoft} />

@@ -1,42 +1,57 @@
-/* Stand-in for a crop photo: a crop-coloured tile with the crop name set like a sack stencil. */
-import { StyleSheet, View } from 'react-native';
-import { CROP_TONES, radius } from '../theme';
+import { useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
+import { fileUrl } from '../config';
+import { cropPhotos } from '../cropPhotos';
 import { useI18n } from '../i18n';
-import { Txt } from './ui';
-import { FieldRows } from './Mark';
+import { colors, CROP_TONES, radius } from '../theme';
+import { Icon, Txt } from './ui';
 
-const shortName = (n) => String(n || '').split('(')[0].trim();
+export default function CropTile({ cropId, name, upload, height = 152, width = '100%', markReference = false, style }) {
+  const { t } = useI18n();
+  const uri = fileUrl(upload);
+  const [failedUri, setFailedUri] = useState(null);
+  const hasUpload = !!uri && failedUri !== uri;
+  const photo = cropPhotos[cropId];
+  const [backgroundColor, ink] = CROP_TONES[cropId] || CROP_TONES.default;
 
-export default function CropTile({ cropId, name, width = 104, height = 104, big = false, style }) {
-  const { lang } = useI18n();
-  const [bg, fg] = CROP_TONES[cropId] || CROP_TONES.default;
-  const label = shortName(name);
-  const base = big ? 56 : Math.round(Math.min(width, height || 120) * 0.24);
-  const fit = Math.floor(((width || 100) - 20) / (Math.max(label.length, 3) * 0.5));
-  const size = Math.max(14, Math.min(base, fit));
   return (
-    <View style={[styles.tile, { width, height, backgroundColor: bg, borderRadius: big ? 0 : radius.md }, style]}>
-      {big ? (
-        <View style={StyleSheet.absoluteFill}>
-          <FieldRows rowColor={fg} sunColor={fg} rowOpacity={0.16} horizon={0.55} align="xMidYMid" />
+    <View style={[styles.frame, { width, height, backgroundColor }, style]}>
+      {hasUpload || photo ? (
+        <Image
+          key={hasUpload ? uri : cropId}
+          source={hasUpload ? { uri } : photo}
+          resizeMode="cover"
+          style={styles.image}
+          onError={hasUpload ? () => setFailedUri(uri) : undefined}
+          accessibilityIgnoresInvertColors
+          accessibilityLabel={markReference && !hasUpload ? t('cropReferenceAlt', { crop: name }) : name}
+        />
+      ) : (
+        <View style={styles.placeholder}>
+          <Icon name="sprout-outline" size={32} color={ink} />
+          <Txt color={ink} weight="semibold">{name}</Txt>
         </View>
-      ) : null}
-      {!big ? (
-        <Txt
-          num={lang !== 'ur'}
-          weight="heavy"
-          size={size}
-          color={fg}
-          numberOfLines={2}
-          style={[{ textTransform: lang === 'ur' ? 'none' : 'uppercase', letterSpacing: lang === 'ur' ? 0 : 0.5 }, lang !== 'ur' && { lineHeight: Math.round(size * 0.95) }]}
-        >
-          {label}
-        </Txt>
+      )}
+      {markReference && !hasUpload && photo ? (
+        <View pointerEvents="none" style={styles.caption}>
+          <Txt size={12} weight="semibold" color={colors.white}>{t('cropReferencePhoto')}</Txt>
+        </View>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  tile: { justifyContent: 'flex-end', padding: 10, overflow: 'hidden' },
+  frame: { borderRadius: radius.md, overflow: 'hidden' },
+  image: { width: '100%', height: '100%' },
+  placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 5, padding: 8 },
+  caption: {
+    position: 'absolute',
+    bottom: 8,
+    end: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(13, 37, 27, 0.88)',
+  },
 });

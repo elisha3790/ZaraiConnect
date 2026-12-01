@@ -1,12 +1,17 @@
-/* Urdu speech-to-text via Google Cloud Speech. Any recorded format is converted to 16 kHz mono PCM first. */
+/* Normalize recorded audio for Gemini or Google Cloud Speech. */
 const { spawn } = require('child_process');
 const ffmpegPath = require('ffmpeg-static');
-const { speechClient } = require('./google');
+const { gemini } = require('../../config');
+const { hasCredentials, speechClient } = require('./google');
+const { transcribeWithGemini } = require('./gemini');
 const { HttpError } = require('../../utils/http');
+
+const MAX_SECONDS = 60;
+const hasSpeechProvider = () => Boolean(gemini.apiKey || hasCredentials());
 
 function toLinear16(buffer) {
   return new Promise((resolve, reject) => {
-    const ff = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1']);
+    const ff = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-t', String(MAX_SECONDS + 1), '-ac', '1', '-ar', '16000', '-f', 's16le', 'pipe:1']);
     const chunks = [];
     let stderr = '';
     ff.stdout.on('data', (c) => chunks.push(c));
@@ -19,9 +24,8 @@ function toLinear16(buffer) {
 }
 
 async function transcribe(buffer) {
-  const client = speechClient();
-  if (!client) {
-    throw new HttpError(503, 'Speech-to-text is not configured on the server (set GOOGLE_APPLICATION_CREDENTIALS). You can type your question instead.');
+  if (!hasSpeechProvider()) {
+    throw new HttpError(503, 'Speech-to-text is not configured on the server. You can type your question instead.');
   }
   let pcm;
   try {
@@ -29,17 +33,26 @@ async function transcribe(buffer) {
   } catch {
     throw new HttpError(400, 'Could not read the audio recording');
   }
+  if (pcm.length > MAX_SECONDS * 32000) throw new HttpError(413, 'Record up to 60 seconds at a time.');
+  if (!pcm.length) return '';
+  if (gemini.apiKey) {
+    try {
+      return await transcribeWithGemini(pcm);
+    } catch (err) {
+      if (!hasCredentials()) throw err;
+    }
+  }
+  const client = speechClient();
   const [response] = await client.recognize({
     config: {
       encoding: 'LINEAR16',
       sampleRateHertz: 16000,
       languageCode: 'ur-PK',
-      alternativeLanguageCodes: ['en-US'],
-      enableAutomaticPunctuation: true,
+      model: 'command_and_search',
     },
     audio: { content: pcm.toString('base64') },
   });
   return (response.results || []).map((r) => r.alternatives?.[0]?.transcript || '').join(' ').trim();
 }
 
-module.exports = { transcribe, toLinear16 };
+module.exports = { hasSpeechProvider, transcribe, toLinear16 };

@@ -15,6 +15,7 @@ module.exports = {
 
   weather: {
     openWeatherKey: env.OPENWEATHER_API_KEY || '', // empty => Open-Meteo (free, no key)
+    openWeatherOneCall: env.OPENWEATHER_ONE_CALL === 'true',
   },
 
   google: {
@@ -23,6 +24,11 @@ module.exports = {
     projectId: env.GOOGLE_PROJECT_ID || '',
     dialogflowLocation: env.DIALOGFLOW_LOCATION || 'global',
     dialogflowAgentId: env.DIALOGFLOW_AGENT_ID || '',
+  },
+
+  gemini: {
+    apiKey: env.GEMINI_API_KEY || '',
+    audioModel: env.GEMINI_AUDIO_MODEL || 'gemini-3.5-flash-lite',
   },
 
   escrow: {

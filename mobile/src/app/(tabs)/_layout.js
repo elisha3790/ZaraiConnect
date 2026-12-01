@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n';
 import { WIDE, colors } from '../../theme';
 import { HeaderActions, TabIcon, useHeaderOptions } from '../../components/nav';
 
-// Which tabs each role sees (hidden tabs stay routable, e.g. the voice assistant can open /map for a farmer).
+// Which tabs each role sees. The map also has entry points outside the tab bar.
 const VISIBLE = {
   farmer: ['index', 'my-listings', 'market', 'orders', 'profile'],
   buyer: ['index', 'market', 'map', 'orders', 'profile'],
@@ -24,7 +24,9 @@ export default function TabsLayout() {
       name={name}
       options={{
         title,
-        href: visible.includes(name) ? undefined : null,
+        ...(visible.includes(name) ? {} : name === 'map'
+          ? { tabBarItemStyle: { display: 'none' } }
+          : { href: null }),
         tabBarIcon: ({ focused }) => <TabIcon name={icon} activeName={activeIcon} focused={focused} />,
         tabBarAccessibilityLabel: title,
       }}
@@ -35,21 +37,18 @@ export default function TabsLayout() {
       screenOptions={{
         ...header,
         headerRight: () => <HeaderActions />,
-        tabBarPosition: wide ? 'left' : 'bottom',
-        tabBarVariant: wide ? 'material' : 'uikit',
+        tabBarPosition: 'bottom',
         tabBarShowLabel: true,
         tabBarActiveTintColor: colors.fieldDeep,
         tabBarInactiveTintColor: colors.inkSoft,
         tabBarLabelStyle: { fontFamily: lang === 'ur' ? 'Naskh-600' : 'Sans-600', fontSize: 12 },
-        tabBarStyle: {
+        tabBarStyle: wide ? { display: 'none' } : {
           backgroundColor: colors.slip,
-          borderTopWidth: wide ? 0 : 1,
+          borderTopWidth: 1,
           borderTopColor: colors.rule,
-          borderRightWidth: wide ? 1 : 0,
-          borderRightColor: colors.rule,
-          height: wide ? undefined : 68,
-          paddingTop: 6,
-          paddingBottom: wide ? 12 : 8,
+          height: 72,
+          paddingTop: 7,
+          paddingBottom: 8,
         },
       }}
     >

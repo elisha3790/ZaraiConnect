@@ -127,11 +127,21 @@ router.get('/:id', requireAuth, async (req, res) => {
 
 // ---- Farmer actions ------------------------------------------------------------------------
 router.post('/', requireAuth, requireRole('farmer'), images.array('images', 6), async (req, res) => {
-  const body = validate(z.object(listingFields), req.body);
+  const listing = await createListing(req.user, req.body, (req.files || []).map(fileUrl));
+  res.status(201).json({ listing: serialize(listing, req.user) });
+});
+
+async function createListing(user, input, photos = [], id) {
+  const body = validate(z.object(listingFields), input);
+  if (id) {
+    const existing = await Listing.findOne({ _id: id, farmer: user._id });
+    if (existing) return existing;
+  }
   const d = districtById[body.district];
   const hasGps = Number.isFinite(body.lat) && Number.isFinite(body.lng);
   const listing = new Listing({
-    farmer: req.user._id,
+    ...(id ? { _id: id } : {}),
+    farmer: user._id,
     crop: body.crop,
     category: cropById[body.crop].category,
     grade: body.grade,
@@ -139,13 +149,20 @@ router.post('/', requireAuth, requireRole('farmer'), images.array('images', 6), 
     askingPrice: body.askingPrice,
     description: body.description,
     district: body.district,
-    images: (req.files || []).map(fileUrl),
+    images: photos,
     location: { type: 'Point', coordinates: hasGps ? [body.lng, body.lat] : [d.lng, d.lat] },
   });
   await attachAiPrice(listing);
-  await listing.save();
-  res.status(201).json({ listing: serialize(listing, req.user) });
-});
+  try {
+    return await listing.save();
+  } catch (err) {
+    if (id && err.code === 11000) {
+      const existing = await Listing.findOne({ _id: id, farmer: user._id });
+      if (existing) return existing;
+    }
+    throw err;
+  }
+}
 
 router.patch('/:id', requireAuth, requireRole('farmer'), images.array('images', 6), async (req, res) => {
   const listing = await Listing.findOne({ _id: req.params.id, farmer: req.user._id });
@@ -191,4 +208,4 @@ router.delete('/:id', requireAuth, requireRole('farmer', 'admin'), async (req, r
   res.json({ listing: serialize(listing, req.user) });
 });
 
-module.exports = { router, serialize };
+module.exports = { router, serialize, createListing };

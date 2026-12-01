@@ -171,6 +171,8 @@
    "en": "Attock",
    "ur": "اٹک",
    "province": "Punjab",
+   "lat": 33.7667,
+   "lng": 72.3667,
    "aliases": []
   },
   {
@@ -178,6 +180,8 @@
    "en": "Rawalpindi",
    "ur": "راولپنڈی",
    "province": "Punjab",
+   "lat": 33.5651,
+   "lng": 73.0169,
    "aliases": []
   },
   {
@@ -185,6 +189,8 @@
    "en": "Islamabad",
    "ur": "اسلام آباد",
    "province": "ICT",
+   "lat": 33.6844,
+   "lng": 73.0479,
    "aliases": []
   },
   {
@@ -192,6 +198,8 @@
    "en": "Lahore",
    "ur": "لاہور",
    "province": "Punjab",
+   "lat": 31.5204,
+   "lng": 74.3587,
    "aliases": []
   },
   {
@@ -199,6 +207,8 @@
    "en": "Faisalabad",
    "ur": "فیصل آباد",
    "province": "Punjab",
+   "lat": 31.4504,
+   "lng": 73.135,
    "aliases": []
   },
   {
@@ -206,6 +216,8 @@
    "en": "Multan",
    "ur": "ملتان",
    "province": "Punjab",
+   "lat": 30.1575,
+   "lng": 71.5249,
    "aliases": []
   },
   {
@@ -213,6 +225,8 @@
    "en": "Bahawalpur",
    "ur": "بہاولپور",
    "province": "Punjab",
+   "lat": 29.3956,
+   "lng": 71.6836,
    "aliases": [
     "BahawalPur"
    ]
@@ -222,6 +236,8 @@
    "en": "Sahiwal",
    "ur": "ساہیوال",
    "province": "Punjab",
+   "lat": 30.6682,
+   "lng": 73.1114,
    "aliases": []
   },
   {
@@ -229,6 +245,8 @@
    "en": "Gujranwala",
    "ur": "گوجرانوالہ",
    "province": "Punjab",
+   "lat": 32.1877,
+   "lng": 74.1945,
    "aliases": []
   },
   {
@@ -236,6 +254,8 @@
    "en": "Sargodha",
    "ur": "سرگودھا",
    "province": "Punjab",
+   "lat": 32.0836,
+   "lng": 72.6711,
    "aliases": []
   },
   {
@@ -243,6 +263,8 @@
    "en": "Okara",
    "ur": "اوکاڑہ",
    "province": "Punjab",
+   "lat": 30.8138,
+   "lng": 73.4534,
    "aliases": []
   },
   {
@@ -250,6 +272,8 @@
    "en": "Rahim Yar Khan",
    "ur": "رحیم یار خان",
    "province": "Punjab",
+   "lat": 28.4202,
+   "lng": 70.2952,
    "aliases": [
     "RahimYarKhan"
    ]
@@ -259,6 +283,8 @@
    "en": "Sheikhupura",
    "ur": "شیخوپورہ",
    "province": "Punjab",
+   "lat": 31.7167,
+   "lng": 73.985,
    "aliases": []
   },
   {
@@ -266,6 +292,8 @@
    "en": "Kasur",
    "ur": "قصور",
    "province": "Punjab",
+   "lat": 31.1187,
+   "lng": 74.4508,
    "aliases": []
   },
   {
@@ -273,6 +301,8 @@
    "en": "Bahawalnagar",
    "ur": "بہاولنگر",
    "province": "Punjab",
+   "lat": 29.3976,
+   "lng": 72.6751,
    "aliases": []
   },
   {
@@ -280,6 +310,8 @@
    "en": "Dera Ghazi Khan",
    "ur": "ڈیرہ غازی خان",
    "province": "Punjab",
+   "lat": 30.0496,
+   "lng": 70.9731,
    "aliases": [
     "DGKHAN"
    ]
@@ -289,6 +321,8 @@
    "en": "Jhang",
    "ur": "جھنگ",
    "province": "Punjab",
+   "lat": 31.2727,
+   "lng": 72.3196,
    "aliases": []
   },
   {
@@ -296,6 +330,8 @@
    "en": "Khanewal",
    "ur": "خانیوال",
    "province": "Punjab",
+   "lat": 30.3039,
+   "lng": 71.9206,
    "aliases": []
   },
   {
@@ -303,6 +339,8 @@
    "en": "Muzaffargarh",
    "ur": "مظفرگڑھ",
    "province": "Punjab",
+   "lat": 30.0727,
+   "lng": 71.1824,
    "aliases": [
     "MuzafarGhar"
    ]
@@ -312,6 +350,8 @@
    "en": "Sialkot",
    "ur": "سیالکوٹ",
    "province": "Punjab",
+   "lat": 32.4945,
+   "lng": 74.5229,
    "aliases": []
   },
   {
@@ -319,6 +359,8 @@
    "en": "Toba Tek Singh",
    "ur": "ٹوبہ ٹیک سنگھ",
    "province": "Punjab",
+   "lat": 30.9812,
+   "lng": 72.391,
    "aliases": [
     "TTSingh"
    ]
@@ -328,6 +370,8 @@
    "en": "Vehari",
    "ur": "وہاڑی",
    "province": "Punjab",
+   "lat": 30.0458,
+   "lng": 72.3308,
    "aliases": []
   },
   {
@@ -335,6 +379,8 @@
    "en": "Hyderabad",
    "ur": "حیدرآباد",
    "province": "Sindh",
+   "lat": 25.396,
+   "lng": 68.3578,
    "aliases": []
   },
   {
@@ -342,6 +388,8 @@
    "en": "Sukkur",
    "ur": "سکھر",
    "province": "Sindh",
+   "lat": 27.7052,
+   "lng": 68.8574,
    "aliases": []
   },
   {
@@ -349,6 +397,8 @@
    "en": "Larkana",
    "ur": "لاڑکانہ",
    "province": "Sindh",
+   "lat": 27.5598,
+   "lng": 68.2264,
    "aliases": []
   },
   {
@@ -356,6 +406,8 @@
    "en": "Peshawar",
    "ur": "پشاور",
    "province": "KPK",
+   "lat": 34.0151,
+   "lng": 71.5249,
    "aliases": []
   },
   {
@@ -363,6 +415,8 @@
    "en": "Mardan",
    "ur": "مردان",
    "province": "KPK",
+   "lat": 34.1986,
+   "lng": 72.0404,
    "aliases": []
   },
   {
@@ -370,6 +424,8 @@
    "en": "Quetta",
    "ur": "کوئٹہ",
    "province": "Balochistan",
+   "lat": 30.1798,
+   "lng": 66.975,
    "aliases": []
   }
  ]

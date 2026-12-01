@@ -6,7 +6,7 @@ import { useApp } from '../../context/AppContext';
 import { useLoader } from '../../hooks';
 import { useI18n } from '../../i18n';
 import { colors } from '../../theme';
-import { Chips, Empty, ErrorBox, Reveal, Row, Segmented, Select, SkeletonList, useColumn, useIsWide } from '../../components/ui';
+import { Card, Chips, Empty, ErrorBox, Reveal, Row, Segmented, Select, SkeletonList, useColumn, useIsWide } from '../../components/ui';
 import ListingCard from '../../components/ListingCard';
 
 export default function Market() {
@@ -17,7 +17,7 @@ export default function Market() {
   const { crops: allCrops, cropOptions, categoryOptions, districtOptions } = useApp();
   const [category, setCategory] = useState('');
   const [crop, setCrop] = useState(params.crop || '');
-  const [district, setDistrict] = useState('');
+  const [district, setDistrict] = useState(params.district || '');
   const [sort, setSort] = useState('newest');
 
   // Opened again by the voice assistant with a new crop filter: adopt it (adjust-state-during-render pattern).
@@ -25,6 +25,11 @@ export default function Market() {
   if (params.crop !== paramCrop) {
     setParamCrop(params.crop);
     if (params.crop) setCrop(params.crop);
+  }
+  const [paramDistrict, setParamDistrict] = useState(params.district);
+  if (params.district !== paramDistrict) {
+    setParamDistrict(params.district);
+    if (params.district) setDistrict(params.district);
   }
 
   const { data, error, loading, refreshing, refresh, reload } = useLoader(
@@ -44,6 +49,7 @@ export default function Market() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.field} colors={[colors.field]} />}
       ListHeaderComponent={
         <>
+          <Card style={{ marginBottom: 18 }}>
           <Chips
             value={category}
             onChange={(v) => {
@@ -51,7 +57,7 @@ export default function Market() {
               setCrop('');
             }}
             options={[{ value: '', label: t('all') }, ...categoryOptions]}
-            style={{ marginBottom: 16 }}
+            style={{ marginBottom: 14 }}
           />
           <Row style={{ gap: 12, alignItems: 'flex-start' }}>
             <View style={{ flex: 1 }}>
@@ -69,8 +75,8 @@ export default function Market() {
               { value: 'price_asc', label: t('sortPriceLow') },
               { value: 'price_desc', label: t('sortPriceHigh') },
             ]}
-            style={{ marginBottom: 16 }}
           />
+          </Card>
           <ErrorBox error={error} onRetry={reload} />
           {loading ? <SkeletonList /> : null}
         </>

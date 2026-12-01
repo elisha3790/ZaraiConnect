@@ -2,11 +2,11 @@
  * Escrow engine.
  *
  *  1. Farmer accepts a bid            -> order `awaiting_payment`
- *  2. Buyer pays into escrow           -> `funded`
- *  3. Farmer marks delivered (+photos) -> `delivered`, buyer gets an inspection window (24 h)
- *  4a. Buyer confirms, or the window expires          -> `released` (farmer paid)
- *  4b. Buyer disputes inside the window (+evidence)   -> `disputed`, farmer gets 24 h to respond
- *  5. Farmer responds or the response window expires  -> `resolved` by the predefined rules below
+ *  *  2. Buyer pays into escrow           -> `funded`
+ *  *  3. Farmer marks delivered (+photos) -> `delivered`, buyer gets an inspection window (24 h)
+ *  *  4a. Buyer confirms, or the window expires          -> `released` (farmer paid)
+ *  *  4b. Buyer disputes inside the window (+evidence)   -> `disputed`, farmer gets 24 h to respond
+ *  *  5. Farmer responds or the response window expires  -> `resolved` by the predefined rules below
  *
  * Every rule is deterministic and based only on photos, timestamps and quantities, so no admin is
  * needed. Admins can still override a resolution from the dashboard.
@@ -21,7 +21,7 @@ const { cropById } = require('../data/crops');
 
 const PAYMENT_WINDOW_HOURS = 48;
 const GRADE_RANK = { A: 3, B: 2, C: 1 };
-const GRADE_DISCOUNT_PER_STEP = 0.15; // 15% price reduction per grade below the listed grade
+const GRADE_DISCOUNT_PER_STEP = 0.15;
 
 const hours = (h) => h * 3600_000;
 const money = (n) => Math.round(n);
@@ -141,10 +141,6 @@ async function respondToDispute(order, farmer, { note, photos = [] }) {
   return settle(order._id, decideDispute(order), 'system');
 }
 
-/**
- * Predefined dispute rules. Pure function of the order document — unit tested.
- * Returns { outcome, buyerRefund, rule }.
- */
 function decideDispute(order) {
   const d = order.dispute;
   const buyerHasPhotos = (d.photos || []).length > 0;
@@ -195,10 +191,6 @@ function decideDispute(order) {
   return { outcome: 'release_full', buyerRefund: 0, rule: 'R0: unknown dispute reason — payment released' };
 }
 
-/**
- * Pay out an order exactly once. Atomically claims the order so a manual confirmation and the
- * background sweep can never both release the same funds.
- */
 async function settle(orderId, { outcome, buyerRefund, rule }, by) {
   const claimed = await Order.findOneAndUpdate(
     { _id: orderId, status: { $in: ['delivered', 'disputed'] }, 'resolution.at': { $exists: false } },
@@ -226,7 +218,6 @@ async function settle(orderId, { outcome, buyerRefund, rule }, by) {
   if (fee > 0) {
     await Transaction.create({ order: order._id, user: order.farmer, type: 'fee', amount: fee });
   }
-
   const wasDisputed = order.status === 'disputed';
   order.fee = fee;
   order.resolution = { outcome, farmerAmount, buyerRefund: refund, rule, by, at: order.resolution.at };
@@ -301,6 +292,38 @@ function stopSweeper() {
   timer = null;
 }
 
+// Admin: charge farmer or buyer PKR amount for a disputed/order.
+async function adminCharge(orderId, { chargeTo, chargeAmount }, by) {
+  const order = await Order.findById(orderId);
+  if (!order) throw new HttpError(404, 'Order not found');
+  if (chargeTo !== 'farmer' && chargeTo !== 'buyer') throw new HttpError(400, 'chargeTo must be farmer or buyer');
+  if (chargeAmount <= 0) throw new HttpError(400, 'chargeAmount must be positive');
+  if (by !== 'admin') throw new HttpError(403, 'Only admin can charge');
+
+  // If order already charged, don't re-charge
+  if (order.chargedTo) throw new HttpError(409, 'Order already charged');
+
+  // Execute charge
+  if (chargeTo === 'farmer') {
+    const farmer = await User.findById(order.farmer);
+    if (farmer) {
+      const p = await gateway.payout({ amount: chargeAmount, account: farmer?.payoutAccount });
+      await Transaction.create({ order: order._id, user: order.farmer, type: 'charge', amount: chargeAmount, method: farmer?.payoutAccount?.method, reference: p.reference });
+    }
+  } else {
+    const buyer = await User.findById(order.buyer);
+    if (buyer) {
+      const p = await gateway.payout({ amount: chargeAmount, account: { method: order.payment?.method } });
+      await Transaction.create({ order: order._id, user: order.buyer, type: 'charge', amount: chargeAmount, method: order.payment?.method, reference: p.reference });
+    }
+  }
+  order.chargedTo = by;
+  order.chargeAmount = chargeAmount;
+  await order.save();
+  broadcast(order);
+  return order;
+}
+
 module.exports = {
   createOrderFromBid,
   pay,
@@ -314,4 +337,5 @@ module.exports = {
   sweep,
   startSweeper,
   stopSweeper,
+  adminCharge,
 };

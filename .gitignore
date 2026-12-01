@@ -27,3 +27,25 @@ proc.txt
 temp.txt
 *.zip
 .deploy/
+
+# one-off local debug scripts
+/analyze*.py
+/check_*.py
+/fix_treatments.py
+/read_file.py
+/test_load.py
+/test_ml.py
+/test_import.js
+/test_min.js
+/test_mod*.js
+/test_start.js
+/test_treatments.js
+/temp_test.js
+/initial_treatments.js
+/treatments_part.js
+/orig_backup.js
+/start_backend.bat
+/start_backend.cmd
+/backend/test_mod.js
+/backend/test_start.js
+/test/

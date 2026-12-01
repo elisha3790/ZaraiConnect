@@ -6,7 +6,7 @@ import { useApp } from '../../context/AppContext';
 import { getPosition } from '../../hooks';
 import { useI18n } from '../../i18n';
 import { colors } from '../../theme';
-import { Badge, Button, Card, Icon, Input, Row, Screen, Section, Segmented, Select, Txt } from '../../components/ui';
+import { Badge, Button, Card, Icon, Input, PageColumns, Row, Screen, Section, Segmented, Select, Txt } from '../../components/ui';
 import LangSwitch from '../../components/LangSwitch';
 import { notify } from '../../dialogs';
 
@@ -38,7 +38,7 @@ export default function Profile() {
 
   return (
     <Screen>
-      <Card style={{ padding: 18 }}>
+      <Card tone="tint" style={{ padding: 22 }}>
         <Row style={{ gap: 14 }}>
           <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.wheat, alignItems: 'center', justifyContent: 'center' }}>
             <Txt num weight="heavy" size={32} color={colors.ink} style={{ lineHeight: 36 }}>{initial}</Txt>
@@ -52,11 +52,20 @@ export default function Profile() {
         </Row>
       </Card>
 
-      <Section title={t('language')}>
-        <LangSwitch />
-      </Section>
-
+      <PageColumns aside={(
+        <View>
+          <Section title={t('language')}>
+            <Card><LangSwitch /></Card>
+          </Section>
+          <Button title={t('logout')} icon="logout" variant="secondary" onPress={logout} />
+          <Row style={{ gap: 6, justifyContent: 'center', marginTop: 14 }}>
+            <Icon name="server-network" size={14} color={colors.inkSoft} />
+            <Txt size={12} muted>{API_URL}</Txt>
+          </Row>
+        </View>
+      )}>
       <Section title={t('profile')}>
+        <Card>
         <Input label={t('name')} value={name} onChangeText={setName} />
         <Input
           label={t('phone')}
@@ -77,10 +86,12 @@ export default function Profile() {
           }}
           style={{ alignSelf: 'flex-start' }}
         />
+        </Card>
       </Section>
 
       {user?.role === 'farmer' ? (
         <Section title={t('payoutAccount')}>
+          <Card>
           <Segmented
             value={payout.method}
             onChange={(m) => setPayout({ ...payout, method: m })}
@@ -93,15 +104,12 @@ export default function Profile() {
           />
           <Input label={t('accountNumber')} value={payout.accountNumber} onChangeText={(v) => setPayout({ ...payout, accountNumber: v })} keyboardType="number-pad" />
           <Input label={t('accountTitle')} value={payout.accountTitle} onChangeText={(v) => setPayout({ ...payout, accountTitle: v })} />
+          </Card>
         </Section>
       ) : null}
 
       <Button title={t('save')} icon="content-save-outline" onPress={() => save()} loading={busy} />
-      <Button title={t('logout')} icon="logout" variant="secondary" onPress={logout} style={{ marginTop: 8 }} />
-      <Row style={{ gap: 6, justifyContent: 'center', marginTop: 20 }}>
-        <Icon name="server-network" size={14} color={colors.inkSoft} />
-        <Txt size={12} muted>{API_URL}</Txt>
-      </Row>
+      </PageColumns>
     </Screen>
   );
 }

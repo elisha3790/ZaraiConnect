@@ -5,7 +5,7 @@ import { useApp } from '../context/AppContext';
 import { useLoader } from '../hooks';
 import { formatPKR, useI18n } from '../i18n';
 import { colors } from '../theme';
-import { Button, Card, ErrorBox, Group, Icon, LedgerRow, ListRow, Loading, Row, Screen, Section, Txt } from '../components/ui';
+import { Button, Card, ErrorBox, Group, Icon, LedgerRow, ListRow, Loading, PageColumns, Row, Screen, Section, Txt, useIsWide } from '../components/ui';
 
 function Bars({ rows, label }) {
   const max = Math.max(1, ...rows.map((r) => r.count));
@@ -40,10 +40,19 @@ function MoneySplit({ held, paid }) {
 export default function AdminDashboard() {
   const { t } = useI18n();
   const { cropName } = useApp();
+  const wide = useIsWide();
   const { data: s, error, loading, refreshing, refresh, reload } = useLoader(() => api.get('/admin/stats'), []);
   if (loading) return <Loading />;
   if (!s) return <Screen><ErrorBox error={error} onRetry={reload} /></Screen>;
   const disputes = s.orders.disputed || 0;
+  const totals = [
+    [t('farmers'), s.users.farmers, 'account-outline'],
+    [t('buyers'), s.users.buyers, 'account-group-outline'],
+    [t('st_active'), s.listings.active, 'barley'],
+    [t('st_sold'), s.listings.sold, 'check-circle-outline'],
+    [t('bids'), s.bids, 'gavel'],
+    [t('diseaseScans'), s.diseaseScans, 'leaf-circle-outline'],
+  ];
   return (
     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.field} colors={[colors.field]} />}>
       {disputes ? (
@@ -61,32 +70,38 @@ export default function AdminDashboard() {
         </Card>
       ) : null}
 
-      <Card>
-        <LedgerRow label={t('escrowHeld')} value={`${t('rs')} ${formatPKR(s.escrowHeld)}`} tone={colors.kashi} />
-        <LedgerRow label={t('paidOut')} value={`${t('rs')} ${formatPKR(s.paidToFarmers)}`} tone={colors.fieldDeep} />
-        <MoneySplit held={s.escrowHeld} paid={s.paidToFarmers} />
-      </Card>
-
-      <Card>
-        <LedgerRow label={t('farmers')} value={s.users.farmers} />
-        <LedgerRow label={t('buyers')} value={s.users.buyers} />
-        <LedgerRow label={t('st_active')} value={s.listings.active} />
-        <LedgerRow label={t('st_sold')} value={s.listings.sold} />
-        <LedgerRow label={t('bids')} value={s.bids} />
-        <LedgerRow label={t('diseaseScans')} value={s.diseaseScans} />
-      </Card>
-
-      <Group>
-        <ListRow icon="account-group-outline" title={t('users')} onPress={() => router.push('/admin/users')} />
-        <ListRow icon="receipt-text-outline" title={`${t('orders')} / ${t('disputes')}`} onPress={() => router.push('/admin/orders')} />
-      </Group>
-
-      <Section title={t('topCrops')} style={{ marginTop: 12 }}>
-        <Card>{s.last30Days.cropsListed.length ? <Bars rows={s.last30Days.cropsListed} label={cropName} /> : <Txt muted>—</Txt>}</Card>
-      </Section>
-      <Section title={t('topDiseases')}>
-        <Card>{s.last30Days.diseases.length ? <Bars rows={s.last30Days.diseases} label={(l) => l.replace('__', ': ').replace(/_/g, ' ')} /> : <Txt muted>—</Txt>}</Card>
-      </Section>
+      <Row style={{ flexWrap: 'wrap', alignItems: 'stretch', marginHorizontal: -5 }}>
+        {totals.map(([label, value, icon]) => (
+          <View key={icon} style={{ width: wide ? '33.333%' : '50%', paddingHorizontal: 5 }}>
+            <Card style={{ gap: 5, minHeight: 108 }}>
+              <Icon name={icon} size={21} color={colors.field} />
+              <Txt num weight="bold" size={30}>{value}</Txt>
+              <Txt muted size={14} weight="semibold">{label}</Txt>
+            </Card>
+          </View>
+        ))}
+      </Row>
+      <PageColumns aside={(
+        <Group>
+          <ListRow icon="account-group-outline" title={t('users')} onPress={() => router.push('/admin/users')} />
+          <ListRow icon="receipt-text-outline" title={`${t('orders')} / ${t('disputes')}`} onPress={() => router.push('/admin/orders')} />
+        </Group>
+      )}>
+        <Card tone="tint">
+          <LedgerRow label={t('escrowHeld')} value={`${t('rs')} ${formatPKR(s.escrowHeld)}`} tone={colors.kashi} />
+          <LedgerRow label={t('paidOut')} value={`${t('rs')} ${formatPKR(s.paidToFarmers)}`} tone={colors.fieldDeep} />
+          <MoneySplit held={s.escrowHeld} paid={s.paidToFarmers} />
+        </Card>
+      </PageColumns>
+      <PageColumns aside={(
+        <Section title={t('topDiseases')}>
+          <Card>{s.last30Days.diseases.length ? <Bars rows={s.last30Days.diseases} label={(l) => l.replace('__', ': ').replace(/_/g, ' ')} /> : <Txt muted>—</Txt>}</Card>
+        </Section>
+      )}>
+        <Section title={t('topCrops')}>
+          <Card>{s.last30Days.cropsListed.length ? <Bars rows={s.last30Days.cropsListed} label={cropName} /> : <Txt muted>—</Txt>}</Card>
+        </Section>
+      </PageColumns>
     </Screen>
   );
 }
