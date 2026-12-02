@@ -18,16 +18,22 @@ export function useLoader(fn, deps = []) {
   });
   const key = JSON.stringify(deps); // reload when any dependency value changes
 
+  const latest = useRef(0);
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); // focus reloads keep showing the old data instead of a spinner
+    const seq = ++latest.current;
     try {
-      setData(await fnRef.current());
+      const result = await fnRef.current();
+      if (seq !== latest.current) return; // a newer request (e.g. the next keystroke) has started
+      setData(result);
       setError(null);
     } catch (e) {
-      setError(e);
+      if (seq === latest.current) setError(e);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (seq === latest.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 

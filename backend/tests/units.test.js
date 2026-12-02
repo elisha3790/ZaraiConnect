@@ -7,6 +7,8 @@ const { buildAdvisories, getWeather } = require('../src/services/weather');
 const { classify } = require('../src/services/voice/nlu');
 const { normalizePhone } = require('../src/utils/http');
 const { TREATMENTS } = require('../src/data/treatments');
+const { parseReport, selectQuote } = require('../src/services/marketPrices');
+const { districtById } = require('../src/data/crops');
 const labels = require('../../ml-service/labels.json');
 
 const day = (o) => ({ date: '2026-01-01', min: 15, max: 28, rainMm: 0, rainChance: 0, windKmh: 8, humidity: 50, ...o });
@@ -152,4 +154,29 @@ test('every disease class the model can output has a treatment entry', () => {
     if (entry.treatment.spray || entry.treatment.organic) expect(entry.safety.ur).toBeTruthy();
   }
   expect(Object.keys(TREATMENTS).sort()).toEqual([...all].sort());
+});
+
+test('AMIS tables preserve the date, market, variety, reported range and unit', () => {
+  const header = ['Dated:01-12-2026', 'Graph', 'Min', 'Max', 'FQP', 'Quantity'];
+  const row = (cells) => `<tr>${cells.map((part) => `<td>&nbsp;${part}</td>`).join('')}</tr>`;
+  const market = (name) => `<b>1&nbsp;<a href='ViewPrices.aspx'>${name}</a></b>`;
+  const chart = (id) => `<a href="/reports/CommodityChart.aspx?cmd=${id}&city=1">Graph</a>`;
+  const html = `<span id="ctl00_cphPage_lblMsg">Potato Fresh</span>
+    <span id="ctl00_cphPage_lblquintal">All Prices are in Rs/100Kg specified otherwise</span>
+    <td id="ctl00_cphPage_Grd"><table>${row(header)}
+      ${row([market('Hazro'), chart(21), '5,900', '6,400', '6,150', '-'])}
+      ${row([market('Rawalpindi'), chart(21), '5900', '6400', '-', '-'])}
+      ${row([market('Lahore'), chart(22), '2000', '3000', '2500', '-'])}
+    </table></td>`;
+  const quotes = parseReport(html, '2026-12-01', 21);
+  expect(quotes).toHaveLength(2);
+  expect(selectQuote(quotes, districtById.attock)).toMatchObject({
+    date: '2026-12-01', reportedCommodity: 'Potato Fresh', market: { en: 'Hazro' },
+    pricePerMaund: 2460, low: 2360, high: 2560,
+  });
+  expect(selectQuote(quotes, districtById.attock, 'rawalpindi').pricePerMaund).toBeNull();
+  expect(selectQuote(quotes, districtById.attock, 'lahore')).toBeNull();
+  expect(selectQuote(quotes, districtById.hyderabad)).toBeNull();
+  expect(() => parseReport(html, '2026-12-02', 21)).toThrow(/date/);
+  expect(() => parseReport(html.replace('100Kg', 'dozen'), '2026-12-01', 21)).toThrow(/unit/);
 });

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { api } from '../../api/client';
 import { useApp, useRealtime } from '../../context/AppContext';
 import { useLoader } from '../../hooks';
+import { notify } from '../../dialogs';
 import { formatPKR, pick, useI18n } from '../../i18n';
 import { colors } from '../../theme';
 import { Button, Card, Empty, ErrorBox, Icon, Price, Reveal, Row, Segmented, SkeletonList, StatusBadge, Txt, orderStep, useColumn, useIsWide } from '../../components/ui';
@@ -90,7 +91,7 @@ export default function Orders() {
   const current = showingBids ? bids : orders;
 
   async function withdraw(b) {
-    await api.post(`/bids/${b._id}/withdraw`).catch(() => {});
+    await api.post(`/bids/${b._id}/withdraw`).catch((e) => notify(t('error'), e.message));
     bids.reload();
   }
 

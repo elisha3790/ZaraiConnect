@@ -7,6 +7,7 @@ const diseaseScanSchema = new mongoose.Schema(
     label: String,
     crop: String,
     confidence: Number,
+    reviewReason: String,
     top: [{ label: String, confidence: Number, _id: false }],
   },
   { timestamps: true }

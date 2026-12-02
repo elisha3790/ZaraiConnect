@@ -11,7 +11,35 @@ module.exports = {
   mlServiceUrl: env.ML_SERVICE_URL || 'http://localhost:8000',
   publicUrl: env.PUBLIC_URL || `http://localhost:${env.PORT || 5000}`,
   // Comma-separated frontend origins. Empty allows any origin (local development).
-  corsOrigins: (env.CORS_ORIGIN || '').split(',').map((o) => o.trim()).filter(Boolean),
+  corsOrigins: (env.CORS_ORIGIN || '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean),
+  // Number of reverse proxies in front of the API (Render, Vercel, Railway = 1). Needed for per-IP rate limits.
+  trustProxy: env.TRUST_PROXY !== undefined ? Number(env.TRUST_PROXY) || 0 : env.NODE_ENV === 'production' ? 1 : 0,
+
+  // Email delivery for sign-up and password-reset codes.
+  // Provider is picked automatically: BREVO_API_KEY > RESEND_API_KEY > SMTP_USER/SMTP_PASS > console (dev only).
+  email: {
+    provider: (env.EMAIL_PROVIDER || '').trim().toLowerCase(),
+    from: (env.EMAIL_FROM || '').trim(),
+    smtp: {
+      host: env.SMTP_HOST || 'smtp.gmail.com',
+      port: Number(env.SMTP_PORT || 465),
+      user: (env.SMTP_USER || '').trim(),
+      // Gmail shows app passwords as "abcd efgh ijkl mnop"; the spaces are not part of it.
+      pass: (env.SMTP_PASS || '').replace(/\s+/g, ''),
+    },
+    brevoKey: (env.BREVO_API_KEY || '').trim(),
+    resendKey: (env.RESEND_API_KEY || '').trim(),
+  },
+
+  otp: {
+    length: 6,
+    ttlMinutes: Number(env.OTP_TTL_MINUTES || 10),
+    resendSeconds: Number(env.OTP_RESEND_SECONDS || 60),
+    maxAttempts: 5,
+    maxSendsPerHour: 5,
+    // Return the code in the API response so the app can show it. Never honoured in production.
+    expose: env.OTP_EXPOSE === 'true' && env.NODE_ENV !== 'production',
+  },
 
   weather: {
     openWeatherKey: env.OPENWEATHER_API_KEY || '', // empty => Open-Meteo (free, no key)

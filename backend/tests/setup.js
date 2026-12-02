@@ -7,3 +7,10 @@ process.env.GEMINI_API_KEY = '';
 process.env.OPENWEATHER_API_KEY = '';
 process.env.OPENWEATHER_ONE_CALL = 'false';
 process.env.JWT_SECRET = 'test-secret';
+// Never send real email from tests: force the console mail provider and keep codes out of responses.
+process.env.EMAIL_PROVIDER = 'console';
+process.env.SMTP_USER = '';
+process.env.SMTP_PASS = '';
+process.env.BREVO_API_KEY = '';
+process.env.RESEND_API_KEY = '';
+process.env.OTP_EXPOSE = 'false';

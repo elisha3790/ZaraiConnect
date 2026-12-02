@@ -6,4 +6,5 @@ module.exports = {
   Notification: require('./Notification'),
   DiseaseScan: require('./DiseaseScan'),
   Transaction: require('./Transaction'),
+  EmailCode: require('./EmailCode'),
 };

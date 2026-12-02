@@ -24,12 +24,26 @@ export function AppProvider({ children }) {
   const [unread, setUnread] = useState(0);
   const socketRef = useRef(null);
   const listeners = useRef(new Map());
+  const watched = useRef(new Map()); // listing id -> number of screens watching it
 
   const logout = useCallback(async () => {
     await storage.remove(TOKEN_KEY);
     setAuthToken(null);
     setToken(null);
     setUser(null);
+    setUnread(0);
+  }, []);
+
+  // Crops and districts. A free-tier backend can take a minute to wake up, so keep retrying.
+  const loadMeta = useCallback(async () => {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      try {
+        setMeta(await api.get('/meta'));
+        return;
+      } catch {
+        await new Promise((r) => setTimeout(r, 5000));
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -37,29 +51,37 @@ export function AppProvider({ children }) {
     (async () => {
       const [savedToken, savedLang] = await Promise.all([storage.get(TOKEN_KEY), storage.get(LANG_KEY)]);
       if (savedLang) setLangState(savedLang);
-      api.get('/meta').then(setMeta).catch(() => {});
+      loadMeta();
       if (savedToken) {
         setAuthToken(savedToken);
-        try {
-          const { user: u } = await api.get('/auth/me');
-          setToken(savedToken);
-          setUser(u);
-          if (!savedLang && u.language) setLangState(u.language);
-        } catch {
-          setAuthToken(null);
+        // Retry once when the server is unreachable (sleeping host); only a 401 ends the session.
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const { user: u } = await api.get('/auth/me');
+            setToken(savedToken);
+            setUser(u);
+            if (!savedLang && u.language) setLangState(u.language);
+            break;
+          } catch (e) {
+            if (e.status && e.status < 500) {
+              setAuthToken(null);
+              break;
+            }
+            if (attempt === 1) setAuthToken(null);
+          }
         }
       }
       setBooting(false);
     })();
-  }, [logout]);
+  }, [logout, loadMeta]);
 
   const login = useCallback(async (newToken, u) => {
     await storage.set(TOKEN_KEY, newToken);
     setAuthToken(newToken);
     setToken(newToken);
     setUser(u);
-    if (!meta) api.get('/meta').then(setMeta).catch(() => {});
-  }, [meta]);
+    if (!meta) loadMeta();
+  }, [meta, loadMeta]);
 
   const setLang = useCallback(async (l) => {
     setLangState(l);
@@ -79,6 +101,8 @@ export function AppProvider({ children }) {
     const dispatch = (event) => (payload) => (listeners.current.get(event) || new Set()).forEach((fn) => fn(payload));
     ['bid:new', 'bid:updated', 'order:updated', 'listing:updated', 'notification'].forEach((e) => socket.on(e, dispatch(e)));
     socket.on('notification', () => setUnread((n) => n + 1));
+    // The server forgets room membership when the socket reconnects: re-join every watched listing.
+    socket.on('connect', () => watched.current.forEach((_n, id) => socket.emit('listing:watch', id)));
     refreshUnread();
     return () => {
       socket.disconnect();
@@ -94,8 +118,17 @@ export function AppProvider({ children }) {
   }, []);
 
   const watchListing = useCallback((id) => {
+    watched.current.set(id, (watched.current.get(id) || 0) + 1);
     socketRef.current?.emit('listing:watch', id);
-    return () => socketRef.current?.emit('listing:unwatch', id);
+    return () => {
+      const left = (watched.current.get(id) || 1) - 1;
+      if (left > 0) {
+        watched.current.set(id, left);
+        return;
+      }
+      watched.current.delete(id);
+      socketRef.current?.emit('listing:unwatch', id);
+    };
   }, []);
 
   // ---- reference data helpers ------------------------------------------------------------------

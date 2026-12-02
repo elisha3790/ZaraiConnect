@@ -21,9 +21,15 @@ async function predictDisease(filePath, crop) {
   if (crop) form.append('crop', crop);
   try {
     const { data } = await client.post('/predict/disease', form, { headers: form.getHeaders() });
-    return data; // { label, confidence, top: [{label, confidence}], model }
+    return data;
   } catch (err) {
-    throw unwrap(err, 'Disease detection failed');
+    const status = err.response?.status;
+    const detail = err.response?.data?.detail;
+    if ([400, 413, 415, 422].includes(status) && typeof detail === 'string') throw new HttpError(status, detail);
+    if (status === 503 || !err.response) {
+      throw new HttpError(503, 'Disease detection is temporarily unavailable. Try again shortly.');
+    }
+    throw new HttpError(502, 'The disease model could not finish the scan. Try again with a clear leaf photo.');
   }
 }
 
@@ -40,7 +46,9 @@ async function predictPrice(input) {
 /** Same as predictPrice but returns null instead of throwing (used when creating listings). */
 async function tryPredictPrice(input) {
   try {
-    return await predictPrice(input);
+    // Short timeout: a sleeping free ML host must not hold up listing pages.
+    const { data } = await client.post('/predict/price', input, { timeout: 5000 });
+    return data;
   } catch {
     return null;
   }

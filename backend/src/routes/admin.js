@@ -5,7 +5,7 @@ const { User, Listing, Bid, Order, DiseaseScan, Transaction } = require('../mode
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { HttpError, validate } = require('../utils/http');
 const escrow = require('../services/escrow');
-const { serialize: serializeOrder } = require('./orders');
+const { serialize: serializeOrder, withParties } = require('./orders');
 const { serialize: serializeListing } = require('./listings');
 
 router.use(requireAuth, requireRole('admin'));
@@ -23,8 +23,9 @@ router.get('/stats', async (_req, res) => {
   ]);
   const ordersStatusObj = {};
   ordersByStatus.forEach((o) => { ordersStatusObj[o._id] = o.count; });
-  const escrowHeld = await Transaction.aggregate([
-    { $match: { type: 'release' } },
+  // Money currently held: paid orders that are not settled yet.
+  const escrowHeld = await Order.aggregate([
+    { $match: { status: { $in: ['funded', 'delivered', 'disputed'] } } },
     { $group: { _id: null, total: { $sum: '$amount' } } },
   ]);
   const released = await Transaction.aggregate([
@@ -101,7 +102,7 @@ router.post('/orders/:id/resolve', async (req, res) => {
   if (body.buyerRefund > order.amount) throw new HttpError(400, 'Refund cannot exceed the order amount');
   const outcome = body.buyerRefund === 0 ? 'release_full' : body.buyerRefund === order.amount ? 'refund_full' : 'partial';
   const settled = await escrow.settle(order._id, { outcome, buyerRefund: body.buyerRefund, rule: `Admin: ${body.note}` }, 'admin');
-  res.json({ order: serializeOrder(settled) });
+  res.json({ order: serializeOrder(await withParties(settled)) });
 });
 
 router.get('/transactions', async (_req, res) => {

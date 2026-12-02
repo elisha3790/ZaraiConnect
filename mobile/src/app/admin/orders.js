@@ -5,7 +5,7 @@ import { api } from '../../api/client';
 import { useLoader } from '../../hooks';
 import { pick, useI18n } from '../../i18n';
 import { colors } from '../../theme';
-import { Card, Chips, Empty, Icon, Price, Row, StatusBadge, TableRow, Txt, useColumn, useIsWide } from '../../components/ui';
+import { Card, Chips, Empty, ErrorBox, Icon, SkeletonList, Price, Row, StatusBadge, TableRow, Txt, useColumn, useIsWide } from '../../components/ui';
 
 export default function AdminOrders() {
   const { t, lang } = useI18n();
@@ -13,7 +13,7 @@ export default function AdminOrders() {
   const wide = useIsWide();
   const widths = [1.2, 1.7, 1.1, 1];
   const [status, setStatus] = useState('disputed');
-  const { data } = useLoader(() => api.get('/admin/orders', { status }), [status]);
+  const { data, loading, error, reload } = useLoader(() => api.get('/admin/orders', { status }), [status]);
   const statuses = ['disputed', 'delivered', 'funded', 'awaiting_payment', 'released', 'resolved', 'cancelled'];
   return (
     <FlatList
@@ -28,7 +28,7 @@ export default function AdminOrders() {
       }
       data={data?.items || []}
       keyExtractor={(o) => o.id}
-      ListEmptyComponent={<Empty text={t('noOrders')} icon="receipt-text-outline" />}
+      ListEmptyComponent={loading ? <SkeletonList /> : error ? <ErrorBox error={error} onRetry={reload} /> : <Empty text={t('noOrders')} icon="receipt-text-outline" />}
       renderItem={({ item: o }) => wide ? (
         <TableRow onPress={() => router.push(`/order/${o.id}`)} widths={widths} cells={[
           <View key="crop"><Txt weight="bold">{pick(o.cropName, lang)}</Txt><Txt size={13} muted>{o.quantity} {t('maund')}</Txt></View>,

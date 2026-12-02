@@ -1,5 +1,13 @@
 # Price model data: real AMIS Punjab mandi prices
 
+## Current Fair Price lookup
+
+The Fair Price screen, KisaanAwaaz price checks and the listing suggestion button use [AMIS Punjab wholesale reports](http://www.amis.pk/BrowsePrices.aspx?searchType=0) directly. The API looks for today and the previous three dates in Pakistan time. It prefers reports for the selected district, or for the explicitly chosen market district. The automatic fallback selects a recent reporting mandi within 150 km in the same province (Punjab around Islamabad) and names the actual mandi and date.
+
+The app converts AMIS's per-100-kg prices to per-40-kg rates once. Observed fair-quality rates and published min–max bounds stay separate from the farmer's estimated total. A range-only report produces a total range. Per-piece and per-dozen records are ineligible for weight conversion. Fresh, cold-store and sugar-free potatoes have separate AMIS commodity IDs. If no recent verifiable quote exists, the lookup shows unavailable.
+
+The historical model below is retained for existing marketplace benchmarks and ML evaluation. Its output does not supply current Fair Price quotes.
+
 This is the evidence file for the price module. The shipped model is trained on **real** wholesale mandi prices, not the synthetic generator kept in the repo for smoke tests.
 
 ## Source and licence

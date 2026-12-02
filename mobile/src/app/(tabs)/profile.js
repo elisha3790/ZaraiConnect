@@ -18,6 +18,21 @@ export default function Profile() {
   const [district, setDistrict] = useState(user?.district || 'attock');
   const [payout, setPayout] = useState(user?.payoutAccount || { method: 'easypaisa', accountNumber: '', accountTitle: '' });
   const [busy, setBusy] = useState(false);
+  const [pw, setPw] = useState({ current: '', next: '' });
+  const [pwBusy, setPwBusy] = useState(false);
+
+  async function changePassword() {
+    setPwBusy(true);
+    try {
+      await api.post('/auth/password/change', { currentPassword: pw.current, newPassword: pw.next });
+      setPw({ current: '', next: '' });
+      notify(t('authPasswordChanged'));
+    } catch (e) {
+      notify(t('error'), e.message);
+    } finally {
+      setPwBusy(false);
+    }
+  }
 
   async function save(extra = {}) {
     setBusy(true);
@@ -56,6 +71,13 @@ export default function Profile() {
         <View>
           <Section title={t('language')}>
             <Card><LangSwitch /></Card>
+          </Section>
+          <Section title={t('authChangePassword')}>
+            <Card>
+              <Input label={t('authCurrentPassword')} value={pw.current} onChangeText={(v) => setPw({ ...pw, current: v })} secureTextEntry keyboardType="default" autoCapitalize="none" autoComplete="current-password" />
+              <Input label={t('authNewPassword')} value={pw.next} onChangeText={(v) => setPw({ ...pw, next: v })} placeholder={t('passwordHint')} secureTextEntry keyboardType="default" autoCapitalize="none" autoComplete="new-password" />
+              <Button small variant="secondary" icon="lock-reset" title={t('authChangePassword')} onPress={changePassword} loading={pwBusy} disabled={!pw.current || pw.next.length < 8} style={{ alignSelf: 'flex-start' }} />
+            </Card>
           </Section>
           <Button title={t('logout')} icon="logout" variant="secondary" onPress={logout} />
           <Row style={{ gap: 6, justifyContent: 'center', marginTop: 14 }}>

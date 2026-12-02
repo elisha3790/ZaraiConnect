@@ -4,11 +4,12 @@
  */
 const { Server } = require('socket.io');
 const { userFromToken } = require('./middleware/auth');
+const config = require('./config');
 
 let io = null;
 
 function initSocket(httpServer) {
-  io = new Server(httpServer, { cors: { origin: '*' } });
+  io = new Server(httpServer, { cors: { origin: config.corsOrigins.length ? config.corsOrigins : '*' } });
 
   io.use(async (socket, next) => {
     try {

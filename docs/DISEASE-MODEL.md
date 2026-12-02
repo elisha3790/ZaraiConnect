@@ -29,13 +29,30 @@ Trained 29 Nov 2026 on a laptop CPU with `ml-service/training/train_disease.py` 
 
 Cite the original dataset papers in the FYP report.
 
+## Leaf photo validation
+
+The original disease head assigns a score to every trained class for any decodable input. Its score measures relative support among those classes. The scanner now checks photo quality and runs a separate five-class leaf validator on the full photo and its center crop before calling the disease head. The validator fits a small linear model on frozen MobileNetV2 features to distinguish cotton, maize, rice, other leaves, and non-leaf images. Both views must identify the same supported crop and meet its validation threshold. Selecting a crop cannot override the check. The disease head then requires the same top label across all three views.
+
+The validator was fitted with small subsets of AgML, PlantDoc, COCO128, and the local wheat archive. The crop thresholds were selected on calibration samples and five initial failures reserved for development. The follow-up evaluation excludes those five examples. It released no label on 70 unrelated images or 62 unsupported-leaf images. It returned a label on 73 of 148 supported images, of which 67 matched the dataset label. The previous head labeled all 148 supported photos, with 127 correct top labels. These results describe the tested photos. Some datasets overlap with the disease model's training sources, and field performance remains unverified.
+
+The validator is a separate, 25 KB artifact tied to the SHA-256 of the existing disease weights. Set `DISEASE_LEAF_GATE_PATH` to the artifact path in the ML process, or provision the reviewed artifact as `disease_leaf_gate.npz` in `MODELS_DIR` for deployment. A missing or incompatible validator disables disease scans and leaves price prediction available. Check `disease_model.leaf_validation_loaded` in `/health` after startup.
+
+On this Windows workstation the fitted artifact and benchmark are kept on the dedicated D: drive.
+
+```powershell
+$env:DISEASE_LEAF_GATE_PATH = 'D:\Study\Wheat dataset\zarai-leaf-gate-20261202\disease_leaf_gate_v2.npz'
+```
+
 ## Limits you must state in the report
 
-1. **Wheat is not covered.** No public wheat disease *classification* dataset was available without a login. The 7 wheat classes have treatment entries but no model output. Selecting "Wheat" in the app returns "not available yet" instead of guessing. Wheat is Pakistan's main crop, so this is the most important gap. Rice `leaf_smut`, rice `healthy` and cotton `fusarium_wilt` are also untrained. 10 of the 20 classes have a model.
-2. **Wheat leaves with "unknown crop" selected will be misread** as one of the 10 trained classes. The app asks for a confidence of at least 50 % before showing advice, which reduces but does not remove this.
+1. **Wheat is outside the installed model's coverage.** The scan screen lists crops from the loaded model. Rice leaf smut, healthy rice and cotton Fusarium wilt also have reference guides without trained outputs.
+2. **Auto match shows tentative candidates.** Treatment guidance requires selecting a supported crop, agreement across three views of the photo and a minimum raw score of 60% on each view (80% for healthy results). Rice requires visible symptoms while the healthy class is unavailable. Maize requires a farmer-reported leaf sign consistent with the match. The classifier can give high scores to photos outside its training classes.
+   In a focused external [PlantDoc](https://github.com/pratikkayal/PlantDoc-Dataset) check, the original top label matched 7 of 16 maize images. Five of twelve predictions clearing the original single-view threshold matched the dataset label. Three of ten clearing the new stability check matched. The check withheld two correct suggestions and none of the seven eligible wrong suggestions on this set. The maize field-sign check therefore governs whether to show treatment guidance. The sample does not establish field accuracy or verify the result of a farmer’s symptom report.
 3. **The 91.8 % is an optimistic number.** The split is per image, not per leaf. PlantVillage has several photos of the same leaf, and the rice and cotton sets may contain near-duplicates, so test images can resemble training images. Photos from these sets are also cleaner than a farmer's phone photo. Real-field accuracy will be lower. Test on 20–50 of your own phone photos of real leaves and report that number separately.
 4. **Small classes:** `maize__cercospora_leaf_spot` has only 102 images (precision 0.58) and northern leaf blight recall is 0.69. More images would help.
 5. The treatment advice shown after a diagnosis is still unreviewed (`reviewed: false`); see [TREATMENT-REVIEW.md](TREATMENT-REVIEW.md).
+
+See the [functionality audit](DISEASE-AUDIT.md) for the current scan behavior and external sample results.
 
 ## Reproduce
 

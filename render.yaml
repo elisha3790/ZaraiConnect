@@ -30,6 +30,10 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: EMAIL_FROM         # Zarai Connect <yourname@gmail.com>  (verified sender in Brevo)
+        sync: false
+      - key: BREVO_API_KEY      # Brevo > SMTP & API > API keys. Sends the 6-digit codes over HTTPS.
+        sync: false
       - key: ML_SERVICE_URL     # https URL of the zaraiconnect-ml service above
         sync: false
       - key: PUBLIC_URL         # https URL of this API

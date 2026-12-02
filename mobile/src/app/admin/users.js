@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { api } from '../../api/client';
@@ -6,7 +6,7 @@ import { useApp } from '../../context/AppContext';
 import { useLoader } from '../../hooks';
 import { useI18n } from '../../i18n';
 import { colors } from '../../theme';
-import { Badge, Button, Card, Chips, Empty, Input, Row, TableRow, Txt, useColumn, useIsWide } from '../../components/ui';
+import { Badge, Button, Card, Chips, Empty, ErrorBox, Input, SkeletonList, Row, TableRow, Txt, useColumn, useIsWide } from '../../components/ui';
 import { notify } from '../../dialogs';
 
 export default function AdminUsers() {
@@ -17,7 +17,13 @@ export default function AdminUsers() {
   const widths = [2.1, 1, 1.25, 1];
   const [role, setRole] = useState('');
   const [search, setSearch] = useState('');
-  const { data, setData, reload } = useLoader(() => api.get('/admin/users', { role, search }), [role, search]);
+  const [query, setQuery] = useState('');
+  // Search after the user pauses typing instead of on every keystroke.
+  useEffect(() => {
+    const id = setTimeout(() => setQuery(search.trim()), 350);
+    return () => clearTimeout(id);
+  }, [search]);
+  const { data, setData, reload, loading, error } = useLoader(() => api.get('/admin/users', { role, search: query }), [role, query]);
 
   async function toggleBlock(u) {
     try {
@@ -60,7 +66,7 @@ export default function AdminUsers() {
       }
       data={data?.items || []}
       keyExtractor={(u) => u.id}
-      ListEmptyComponent={<Empty text="—" icon="account-group-outline" />}
+      ListEmptyComponent={loading ? <SkeletonList /> : error ? <ErrorBox error={error} onRetry={reload} /> : <Empty text="—" icon="account-group-outline" />}
       renderItem={({ item: u }) => wide ? (
         <TableRow widths={widths} cells={[
           <View key="user" style={{ gap: 3 }}>

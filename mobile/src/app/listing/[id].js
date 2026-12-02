@@ -121,9 +121,12 @@ export default function ListingDetail() {
     listing.reload();
   }
 
-  async function closeListing() {
-    await api.del(`/listings/${id}`).catch((e) => notify(t('error'), e.message));
-    listing.reload();
+  function closeListing() {
+    // Closing rejects every pending bid and cannot be undone, so ask first.
+    confirmAction(t('closeListing'), t('closeListingConfirm'), async () => {
+      await api.del(`/listings/${id}`).catch((e) => notify(t('error'), e.message));
+      listing.reload();
+    }, { okLabel: t('closeListing'), cancelLabel: t('cancel') });
   }
 
   const ai = l.aiPrice?.predicted ? l.aiPrice : null;

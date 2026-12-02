@@ -22,7 +22,7 @@ ml-service/  Python FastAPI: MobileNetV2 disease CNN + XGBoost / Random Forest p
 
 | # | Module | Backend | Mobile | Notes |
 |---|--------|---------|--------|-------|
-| 1 | Marketplace + email/username registration | `routes/auth.js`, `routes/listings.js` | `login.js`, `(tabs)/market.js`, `listing/new.js` | Email + password + unique username; phone optional for contact |
+| 1 | Marketplace + email-verified registration | `routes/auth.js`, `services/emailCodes.js`, `services/mailer.js`, `routes/listings.js` | `login.js`, `(tabs)/market.js`, `listing/new.js` | Sign-up and password reset confirm a 6-digit code sent to the user's Gmail; login with email or username + password |
 | 2 | CNN disease detection + fertilizer advice | `routes/ai.js`, `data/treatments.js` | `disease.js` | MobileNetV2 transfer learning in `ml-service/training/train_disease.py` |
 | 3 | ML price prediction | `routes/ai.js` → ml-service | `price.js`, AI price on every listing | RF vs XGBoost compared, best saved |
 | 4 | Weather + farm advisories | `services/weather.js` | `weather.js`, home card | 7-day forecast; spray/frost/heat/rain/fungal rules |
@@ -63,8 +63,11 @@ npx expo start
 ```
 Scan the QR code with Expo Go. The app finds the backend at `http://<laptop-ip>:5000` automatically. If the phone can't connect, allow **Node.js** through Windows Firewall on private networks, or set `EXPO_PUBLIC_API_URL=http://<laptop-ip>:5000` in `mobile/.env`.
 
+### Email verification codes
+New accounts and password resets are confirmed with a 6-digit code sent by email. Locally, put a Gmail address and a Gmail App Password in `backend/.env` (`SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`; see `backend/.env.example`). Without them, the code is printed in the backend terminal, and with `OTP_EXPOSE=true` it is also shown on the app screen (development only).
+
 ### Demo accounts
-All accounts use the password **`zaraiconnect`** (change it with `SEED_PASSWORD` before seeding). Sign in with the email **or** the username; no SMS code is needed. The phone numbers below are optional contact details only.
+All accounts use the password **`zaraiconnect`** (change it with `SEED_PASSWORD` before seeding). Sign in with the email **or** the username. Demo accounts are already verified, so no email code is needed. The phone numbers below are optional contact details only.
 
 | Role | Email | Username | Name |
 |------|-------|----------|------|
@@ -90,7 +93,7 @@ If you later deploy the frontend to Vercel, the backend also needs a public HTTP
 
 ## Deploy to the cloud
 
-**Recommended free option (no credit card):** Firebase Hosting for the frontend, Render free for the backend, Hugging Face Spaces free for ML, and MongoDB Atlas M0. Follow [docs/FREE-DEPLOYMENT.md](docs/FREE-DEPLOYMENT.md).
+**Recommended free option (no credit card):** Vercel for the web app, Render free for the backend, Hugging Face Spaces for ML, MongoDB Atlas M0 for data and Brevo for verification emails. Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 Paid option: [docs/CLOUD-DEPLOYMENT.md](docs/CLOUD-DEPLOYMENT.md) deploys the backend and ML to Render using `render.yaml`. Cloud Run scripts also exist in [docs/CLOUD-RUN-DEPLOYMENT.md](docs/CLOUD-RUN-DEPLOYMENT.md), but Cloud Run requires billing.
 

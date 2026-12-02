@@ -1,19 +1,24 @@
 """API + inference tests. The disease test builds a tiny throwaway Keras model so it runs without trained weights."""
 import io
 import json
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import app as service
-from zarai_ml.disease import CropNotSupported, DiseaseModel
+from zarai_ml.disease import CropNotSupported, DiseaseModel, InvalidImage, UncertainResult, ValidationUnavailable
 
 
-def jpeg_bytes(color=(40, 160, 60), size=(320, 240)):
+def jpeg_bytes(color=(40, 160, 60), size=(320, 240), blank=False):
     buf = io.BytesIO()
-    Image.new("RGB", size, color).save(buf, format="JPEG")
+    image = Image.new("RGB", size, color)
+    if not blank:
+        ImageDraw.Draw(image).line((0, 0, size[0], size[1]), fill=(200, 30, 150), width=18)
+    image.save(buf, format="JPEG")
     return buf.getvalue()
 
 
@@ -84,36 +89,96 @@ def test_disease_inference_pipeline(tmp_path):
     outputs = tf.keras.layers.Dense(len(labels), activation="softmax")(x)
     model = tf.keras.Model(inputs, outputs)
     # A steady distribution makes the effect of crop filtering independent of random weights.
-    model.layers[-1].set_weights([np.zeros((3, 4)), np.log([0.4, 0.3, 0.25, 0.05])])
+    model.layers[-1].set_weights([np.zeros((3, 4)), np.log([0.75, 0.15, 0.075, 0.025])])
     model_path, labels_path = tmp_path / "m.keras", tmp_path / "l.json"
     model.save(model_path)
     labels_path.write_text(json.dumps({"labels": labels}))
 
     dm = DiseaseModel(model_path, labels_path)
     assert dm.ready
+    with pytest.raises(ValidationUnavailable):
+        dm.predict(jpeg_bytes())
+    gate = SimpleNamespace(min_focus=0, assess=lambda _: "maize")
+    dm._state = (*dm._state[:3], gate)
     out = dm.predict(jpeg_bytes())
-    assert out["label"] in labels
+    assert out["label"] == "maize__common_rust"
+    assert out["raw_confidence"] == pytest.approx(0.75)
+    assert out["validation"] == {"method": "leaf-gate-v1", "crop": "maize"}
     assert abs(sum(t["confidence"] for t in dm.predict(jpeg_bytes(), top_k=4)["top"]) - 1) < 1e-3
-
-    # Restricting to a crop only returns that crop's classes, renormalised.
-    wheat = dm.predict(jpeg_bytes(), crop="wheat", top_k=4)
-    assert all(t["label"].startswith("wheat__") for t in wheat["top"])
-    assert abs(sum(t["confidence"] for t in wheat["top"]) - 1) < 1e-3
-    assert wheat["confidence"] == pytest.approx(0.8333)
-    assert wheat["raw_confidence"] == pytest.approx(0.25)
+    assert all(t["label"].startswith("maize__") for t in out["top"])
+    assert out["stability"] == {
+        "views": 3, "matched": 3, "min_raw_score": 0.75, "required_score": 0.6, "passed": True,
+    }
+    assert out["healthy_class_supported"] is True
+    # Neither the crop selector nor a stable result from another crop can force a match.
+    with pytest.raises(UncertainResult, match="identify the crop"):
+        dm.predict(jpeg_bytes(), crop="wheat")
+    gate.assess = lambda _: "wheat"
+    with pytest.raises(UncertainResult, match="identify the disease"):
+        dm.predict(jpeg_bytes(), crop="wheat")
 
     # A crop the model has no classes for must not fall back to other crops' diseases.
     with pytest.raises(CropNotSupported):
         dm.predict(jpeg_bytes(), crop="cotton")
 
 
+@pytest.mark.parametrize(("verdict", "exception"), [
+    ("nonleaf", InvalidImage), ("other_leaf", CropNotSupported), (None, UncertainResult),
+])
+def test_unclear_or_unsupported_leaf_never_reaches_disease_head(monkeypatch, verdict, exception):
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("Disease head called before image passed validation")
+
+    dm = DiseaseModel()
+    gate = SimpleNamespace(min_focus=0, assess=lambda _: verdict)
+    monkeypatch.setattr(dm, "_state", (must_not_run, ("maize__common_rust",), {}, gate))
+    with pytest.raises(exception):
+        dm.predict(jpeg_bytes(), crop="maize")
+
+
 def test_preprocess_shape():
     arr = DiseaseModel.preprocess(jpeg_bytes(size=(1000, 500)))
     assert arr.shape == (1, 224, 224, 3)
     assert arr.dtype == np.float32 and arr.max() <= 255
+    # The full-frame resize retains a marker on the long edge.
+    img = Image.new("RGB", (448, 224), (10, 10, 10))
+    ImageDraw.Draw(img).rectangle((0, 0, 40, 223), fill=(220, 10, 10))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    arr = DiseaseModel.preprocess(buf.getvalue())
+    assert arr[0, 112, 4, 0] == pytest.approx(220)
+    assert arr[0, 112, 100, 0] == pytest.approx(10)
 
 
 def test_disease_endpoint_without_model(client, monkeypatch):
-    monkeypatch.setattr(service.disease_model, "model", None)
+    monkeypatch.setattr(service.disease_model, "_state", None)
     r = client.post("/predict/disease", files={"file": ("leaf.jpg", jpeg_bytes(), "image/jpeg")})
     assert r.status_code == 503
+
+
+@pytest.mark.skipif(not service.disease_model.ready, reason="disease model not trained")
+def test_real_artifact_rejects_unusable_uploads_and_unsupported_crops(client):
+    model = client.get("/health").json()["disease_model"]
+    assert model["loaded"]
+    assert "maize__healthy" in model["labels"]
+    for contents, expected in [
+        (b"", 400), (b"invalid image", 400), (jpeg_bytes(blank=True), 422),
+        (jpeg_bytes(size=(32, 32)), 422), (b"x" * (8 * 1024 * 1024 + 1), 413),
+    ]:
+        response = client.post("/predict/disease", files={"file": ("leaf.jpg", contents, "image/jpeg")})
+        assert response.status_code == expected
+    unsupported = client.post("/predict/disease", data={"crop": "potato"},
+                              files={"file": ("leaf.jpg", jpeg_bytes(), "image/jpeg")})
+    assert unsupported.status_code == 422
+
+
+@pytest.mark.parametrize("shade,line", [(4, 13), (251, 243)])
+def test_severely_under_or_overexposed_photo(shade, line):
+    from zarai_ml.disease import InvalidImage
+
+    img = Image.new("RGB", (224, 224), (shade,)*3)
+    ImageDraw.Draw(img).rectangle((40, 0, 110, 223), fill=(line,)*3)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    with pytest.raises(InvalidImage, match="too dark or overexposed"):
+        DiseaseModel.preprocess(buf.getvalue())

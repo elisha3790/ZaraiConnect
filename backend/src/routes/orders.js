@@ -46,7 +46,7 @@ router.post('/:id/pay', requireAuth, requireRole('buyer'), async (req, res) => {
 });
 
 router.post('/:id/deliver', requireAuth, requireRole('farmer'), images.array('photos', 6), async (req, res) => {
-  const body = validate(z.object({ note: z.string().max(500).optional(), quantity: z.coerce.number().positive().optional() }), req.body);
+  const body = validate(z.object({ note: z.string().max(500).optional(), quantity: z.coerce.number().min(1).optional() }), req.body);
   const order = await escrow.markDelivered(await loadOrder(req), req.user, { ...body, photos: (req.files || []).map(fileUrl) });
   res.json({ order: serialize(await withParties(order)) });
 });
@@ -76,4 +76,4 @@ router.post('/:id/respond', requireAuth, requireRole('farmer'), images.array('ph
   res.json({ order: serialize(await withParties(order)) });
 });
 
-module.exports = { router, serialize };
+module.exports = { router, serialize, withParties };

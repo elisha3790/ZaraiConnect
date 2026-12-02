@@ -1,4 +1,10 @@
 const mongoose = require('mongoose');
+const { savedPoint } = require('../data/listingLocations');
+
+const pointSchema = new mongoose.Schema({
+  type: { type: String, enum: ['Point'], required: true },
+  coordinates: { type: [Number], required: true, default: undefined },
+}, { _id: false });
 
 const listingSchema = new mongoose.Schema(
   {
@@ -11,10 +17,8 @@ const listingSchema = new mongoose.Schema(
     description: { type: String, default: '' },
     images: [String],
     district: { type: String, required: true },
-    location: {
-      type: { type: String, enum: ['Point'], default: 'Point' },
-      coordinates: { type: [Number], required: true }, // [lng, lat]
-    },
+    location: { type: pointSchema, default: undefined, validate: (point) => Boolean(savedPoint(point)) },
+    locationSource: { type: String, enum: ['seller', 'demo'] },
     aiPrice: {
       predicted: Number,
       low: Number,

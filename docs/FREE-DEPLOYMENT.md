@@ -1,5 +1,7 @@
 # Free deployment guide (no credit card)
 
+> **Newer guide:** [DEPLOYMENT.md](DEPLOYMENT.md) uses Vercel for the web app and covers the email verification codes. The Hugging Face and Render steps below still apply.
+
 Google Cloud Run and Firebase Functions need billing, so we do **not** use them here.
 
 | Part | Free platform | URL pattern |

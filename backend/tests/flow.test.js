@@ -4,10 +4,15 @@ const { expect } = require('expect');
 const request = require('supertest');
 const db = require('../src/db');
 const { createApp } = require('../src/app');
-const { Order, Transaction } = require('../src/models');
+const { Listing, Order, Transaction } = require('../src/models');
+const { districtById } = require('../src/data/crops');
+const demoListings = require('../src/data/demoListings');
 const escrow = require('../src/services/escrow');
 const config = require('../src/config');
 const ml = require('../src/services/mlClient');
+const mailer = require('../src/services/mailer');
+const { EmailCode, User } = require('../src/models');
+const marketPrices = require('../src/services/marketPrices');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { UPLOAD_DIR } = require('../src/middleware/upload');
@@ -28,8 +33,21 @@ async function register(email, username, reg = {}) {
     ...(reg.lat !== undefined ? { lat: reg.lat } : {}),
     ...(reg.lng !== undefined ? { lng: reg.lng } : {}),
   };
-  const r = await request(app).post('/api/auth/register').send(body).expect(201);
+  await request(app).post('/api/auth/register').send(body).expect(202);
+  const code = lastCode(email);
+  const r = await request(app).post('/api/auth/register/verify').send({ email, code }).expect(201);
   return { token: r.body.token, user: r.body.user };
+}
+
+/** The 6-digit code in the most recent email sent to `to` (console mail provider in tests). */
+function lastCode(to) {
+  const message = [...mailer.outbox].reverse().find((m) => m.to === to.toLowerCase());
+  if (!message) throw new Error(`no email sent to ${to}`);
+  return /Code: (\d{6})/.exec(message.text)[1];
+}
+
+async function expireCooldown(email, purpose) {
+  await EmailCode.updateOne({ email, purpose }, { $set: { sentAt: new Date(Date.now() - 10 * 60 * 1000) } });
 }
 
 async function signIn(identifier, password = PASSWORD) {
@@ -45,6 +63,39 @@ before(async () => {
 });
 after(() => db.disconnect());
 
+test('market price endpoint converts weight and uses a per-maund quote for totals', async (t) => {
+  const farmer = await register('farmer.price@example.com', 'farmer_price', { role: 'farmer' });
+  const lookup = t.mock.method(marketPrices, 'getMarketQuote', async () => ({
+    kind: 'reported_market', source: 'AMIS Punjab', date: '2026-12-01',
+    market: { en: 'Hazro', ur: 'حضرو' }, pricePerMaund: 2460, low: 2360, high: 2560,
+  }));
+  const body = { crop: 'potato', district: 'attock', market: 'attock', variant: 'fresh', quantity: 10 };
+  const getQuote = (params) => request(app).post('/api/price/predict').set(auth(farmer.token)).send({ ...body, ...params });
+  const maunds = (await getQuote().expect(200)).body;
+  const kg = (await getQuote({ quantity: 400, quantityUnit: 'kg' }).expect(200)).body;
+  for (const result of [maunds, kg]) {
+    expect(result.pricePerMaund).toBe(2460);
+    expect(result.pricePerKg).toBe(61.5);
+    expect(result.quantityMaunds).toBe(10);
+    expect(result.quantityKg).toBe(400);
+    expect(result.totalPrice).toBe(24600);
+    expect(result.totalLow).toBe(23600);
+    expect(result.totalHigh).toBe(25600);
+    expect(result.date).toBe('2026-12-01');
+  }
+  expect(lookup.mock.calls[0].arguments[0]).toMatchObject({ district: 'attock', market: 'attock', variant: 'fresh' });
+  for (const quantity of ['', null, false, '2e2', 0, -1, 400_000_001]) {
+    await getQuote({ quantity }).expect(400);
+  }
+  expect(lookup.mock.callCount()).toBe(2);
+
+  lookup.mock.mockImplementation(async () => ({ kind: 'market_range', pricePerMaund: null, low: 2360, high: 2560 }));
+  const range = (await getQuote().expect(200)).body;
+  expect(range.totalPrice).toBeNull();
+  expect(range.totalLow).toBe(23600);
+  expect(range.totalHigh).toBe(25600);
+});
+
 test('disease scans show a localized plan only when the original prediction is decisive', async (t) => {
   const farmer = await register('farmer.scan@example.com', 'farmer_scan', { role: 'farmer' });
   const leafBlast = 'rice__leaf_blast';
@@ -53,39 +104,161 @@ test('disease scans show a localized plan only when the original prediction is d
   const catalog = await request(app).get('/api/disease/treatments').set(auth(farmer.token)).expect(200);
   expect(catalog.body.items.find((guide) => guide.name.en === 'Cotton leaf curl disease').treatment.organic.ur).toBeTruthy();
 
-  async function scan(rawConfidence, runnerUp) {
+  async function scan(rawConfidence, runnerUp, fields = { crop: 'rice', symptoms: 'yes' }, overrides = {}, status = 200) {
     predict.mock.mockImplementation(async () => ({
       label: leafBlast,
+      model: 'MobileNetV2',
       raw_confidence: rawConfidence,
       confidence: 1 - runnerUp,
+      validation: { method: 'leaf-gate-v1', crop: 'rice' },
+      stability: {
+        views: 3, matched: 3, min_raw_score: rawConfidence, required_score: 0.6, passed: rawConfidence >= 0.6,
+      },
       top: [
         { label: leafBlast, confidence: 1 - runnerUp, raw_confidence: rawConfidence },
         { label: brownSpot, confidence: runnerUp, raw_confidence: rawConfidence * runnerUp / (1 - runnerUp) },
       ],
+      ...overrides,
     }));
     const response = await request(app).post('/api/disease/detect').set(auth(farmer.token))
-      .field('crop', 'rice')
+      .field(fields)
       .attach('image', Buffer.from('stubbed image'), { filename: 'leaf.jpg', contentType: 'image/jpeg' })
-      .expect(200);
-    await fs.unlink(path.join(UPLOAD_DIR, path.basename(response.body.image)));
+      .expect(status);
+    if (response.body.image) await fs.unlink(path.join(UPLOAD_DIR, path.basename(response.body.image)));
     return response.body;
   }
 
   const diagnosed = await scan(0.78, 0.2);
   expect(diagnosed.treatment.crop).toBe('rice');
-  expect(diagnosed.treatment.treatment.spray.en).toMatch(/Azoxystrobin/);
+  expect(diagnosed.treatment.treatment.spray.en).toMatch(/district extension/);
+  expect(diagnosed.treatment.reviewNotice.en).toMatch(/not been verified/);
+  expect(diagnosed.treatment.sources.some(({ url }) => url.includes('niab.org.pk'))).toBe(true);
   expect(diagnosed.treatment.treatment.prevention.ur).toBeTruthy();
   expect(diagnosed.message).toBeNull();
 
-  const weak = await scan(0.28, 0.05);
-  expect(weak.confident).toBe(false);
-  expect(weak.confidence).toBe(0.28);
-  expect(weak.treatment).toBeNull();
-  expect(weak.message.en).toMatch(/uncertain/);
+  await scan(0.28, 0.05, undefined, {}, 502);
+  await scan(0.92, 0.05, undefined, { stability: {
+    views: 3, matched: 2, min_raw_score: 0.43, required_score: 0.6, passed: false,
+  } }, 502);
+  await scan(0.92, 0.05, undefined, { validation: undefined }, 502);
+  await scan(0.92, 0.05, undefined, { validation: { method: 'leaf-gate-v1', crop: 'maize' } }, 502);
 
-  const ambiguous = await scan(0.52, 0.46);
-  expect(ambiguous.confident).toBe(false);
-  expect(ambiguous.treatment).toBeNull();
+  const automatic = await scan(0.78, 0.2, {});
+  expect(automatic.reason).toBe('confirm_crop');
+  expect(automatic.treatment).toBeNull();
+  const healthyRice = await scan(0.78, 0.2, { crop: 'rice_basmati', symptoms: 'no' });
+  expect(healthyRice.reason).toBe('rice_symptoms_required');
+  expect(healthyRice.scanId).toBeNull();
+  expect(healthyRice.top).toEqual([]);
+  const history = await request(app).get('/api/disease/history').set(auth(farmer.token)).expect(200);
+  expect(history.body.items).toHaveLength(2);
+  expect(history.body.items.find((item) => item._id === automatic.scanId)).toMatchObject({
+    weakMatch: true, reviewReason: 'confirm_crop',
+  });
+});
+
+describe('email verification codes', () => {
+  const form = (email, username, extra = {}) => ({
+    email, username, password: PASSWORD, name: 'Code User', role: 'farmer', district: 'attock', ...extra,
+  });
+
+  test('sign-up creates no account until the emailed code is confirmed', async () => {
+    const start = await request(app).post('/api/auth/register').send(form('Code.User@Example.com', 'code_user')).expect(202);
+    expect(start.body).toMatchObject({ status: 'verification_required', email: 'code.user@example.com', expiresIn: 600, resendIn: 60 });
+    expect(start.body.token).toBeUndefined();
+    expect(start.body.devCode).toBeUndefined();
+    expect(await User.exists({ email: 'code.user@example.com' })).toBeNull();
+
+    const sent = mailer.outbox.at(-1);
+    expect(sent.to).toBe('code.user@example.com');
+    expect(sent.subject).toMatch(/^\d{6} - /);
+    const stored = await EmailCode.findOne({ email: 'code.user@example.com' }).lean();
+    expect(stored.codeHash).not.toContain(lastCode('code.user@example.com')); // only a hash is kept
+    expect(stored.payload.password).toBeUndefined();
+
+    // Not verified yet: login explains why instead of "wrong password".
+    const early = await request(app).post('/api/auth/login').send({ identifier: 'code.user@example.com', password: PASSWORD }).expect(403);
+    expect(early.body.error).toMatch(/not verified/);
+
+    const wrong = await request(app).post('/api/auth/register/verify').send({ email: 'code.user@example.com', code: '000000' === lastCode('code.user@example.com') ? '111111' : '000000' }).expect(400);
+    expect(wrong.body.error).toMatch(/4 tries left/);
+    await request(app).post('/api/auth/register/verify').send({ email: 'code.user@example.com', code: '12ab' }).expect(400);
+
+    const done = await request(app).post('/api/auth/register/verify').send({ email: 'code.user@example.com', code: lastCode('code.user@example.com') }).expect(201);
+    expect(done.body.user).toMatchObject({ email: 'code.user@example.com', username: 'code_user', role: 'farmer', emailVerified: true });
+    expect(done.body.token).toBeTruthy();
+    // A code works only once.
+    await request(app).post('/api/auth/register/verify').send({ email: 'code.user@example.com', code: lastCode('code.user@example.com') }).expect(400);
+    await request(app).post('/api/auth/login').send({ identifier: 'code_user', password: PASSWORD }).expect(200);
+  });
+
+  test('resend has a cooldown, replaces the old code and keeps the pending form', async () => {
+    const email = 'resend.user@example.com';
+    await request(app).post('/api/auth/register').send(form(email, 'resend_user')).expect(202);
+    const first = lastCode(email);
+    const tooSoon = await request(app).post('/api/auth/code/resend').send({ email, purpose: 'register' }).expect(429);
+    expect(tooSoon.body.error).toMatch(/wait \d+ seconds/);
+
+    await expireCooldown(email, 'register');
+    await request(app).post('/api/auth/code/resend').send({ email, purpose: 'register' }).expect(200);
+    const second = lastCode(email);
+    if (first !== second) await request(app).post('/api/auth/register/verify').send({ email, code: first }).expect(400);
+    const done = await request(app).post('/api/auth/register/verify').send({ email, code: second }).expect(201);
+    expect(done.body.user.username).toBe('resend_user');
+
+    await request(app).post('/api/auth/code/resend').send({ email: 'never.started@example.com', purpose: 'register' }).expect(410);
+  });
+
+  test('too many wrong codes locks the code', async () => {
+    const email = 'locked.user@example.com';
+    await request(app).post('/api/auth/register').send(form(email, 'locked_user')).expect(202);
+    const right = lastCode(email);
+    const bad = right === '999999' ? '888888' : '999999';
+    for (let i = 0; i < 5; i += 1) await request(app).post('/api/auth/register/verify').send({ email, code: bad }).expect(400);
+    const after = await request(app).post('/api/auth/register/verify').send({ email, code: right }).expect(400);
+    expect(after.body.error).toMatch(/Request a new code/);
+  });
+
+  test('expired codes are rejected', async () => {
+    const email = 'expired.user@example.com';
+    await request(app).post('/api/auth/register').send(form(email, 'expired_user')).expect(202);
+    await EmailCode.updateOne({ email, purpose: 'register' }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    await request(app).post('/api/auth/register/verify').send({ email, code: lastCode(email) }).expect(400);
+  });
+
+  test('forgot password emails a code that sets a new password', async () => {
+    const email = 'reset.user@example.com';
+    await register(email, 'reset_user');
+    const before = mailer.outbox.length;
+    const unknown = await request(app).post('/api/auth/password/forgot').send({ email: 'nobody.here@example.com' }).expect(200);
+    expect(mailer.outbox.length).toBe(before); // no email, same answer
+    const known = await request(app).post('/api/auth/password/forgot').send({ email }).expect(200);
+    expect(Object.keys(known.body).sort()).toEqual(Object.keys(unknown.body).sort());
+
+    const code = lastCode(email);
+    await request(app).post('/api/auth/password/reset').send({ email, code, password: 'short' }).expect(400);
+    const reset = await request(app).post('/api/auth/password/reset').send({ email, code, password: 'NewPassword456' }).expect(200);
+    expect(reset.body.user.email).toBe(email);
+    await request(app).post('/api/auth/login').send({ identifier: email, password: PASSWORD }).expect(401);
+    const login = await request(app).post('/api/auth/login').send({ identifier: email, password: 'NewPassword456' }).expect(200);
+
+    await request(app).post('/api/auth/password/change').set(auth(login.body.token))
+      .send({ currentPassword: 'wrong-one', newPassword: 'Another789x' }).expect(400);
+    await request(app).post('/api/auth/password/change').set(auth(login.body.token))
+      .send({ currentPassword: 'NewPassword456', newPassword: 'Another789x' }).expect(200);
+    await request(app).post('/api/auth/login').send({ identifier: 'reset_user', password: 'Another789x' }).expect(200);
+  });
+
+  test('OTP_EXPOSE returns the code outside production only', async () => {
+    const previous = config.otp.expose;
+    config.otp.expose = true;
+    try {
+      const r = await request(app).post('/api/auth/register').send(form('dev.code@example.com', 'dev_code')).expect(202);
+      expect(r.body.devCode).toBe(lastCode('dev.code@example.com'));
+    } finally {
+      config.otp.expose = previous;
+    }
+  });
 });
 
 describe('auth', () => {
@@ -122,6 +295,7 @@ describe('auth', () => {
       .post('/api/auth/register')
       .send({ email: 'farmer1@example.com', username: 'someone_else', password: PASSWORD, name: 'X Y', role: 'buyer', district: 'lahore' })
       .expect(409);
+    expect(mailer.outbox.some((m) => m.to === 'farmer1@example.com' && /someone_else/.test(m.text))).toBe(false);
     await request(app)
       .post('/api/auth/register')
       .send({ email: 'someone@example.com', username: 'farmer_one', password: PASSWORD, name: 'X Y', role: 'buyer', district: 'lahore' })
@@ -139,6 +313,93 @@ describe('auth', () => {
     const again = await signIn('nophone@example.com');
     expect(again.user.id).toBe(u.user.id);
   });
+});
+
+test('listing photos survive a wiped disk (GridFS backup)', async () => {
+  const seller = await register('photo.seller@example.com', 'photo_seller', { role: 'farmer' });
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 0xff, 0xd9]);
+  const created = await request(app).post('/api/listings').set(auth(seller.token))
+    .field({ crop: 'onion', quantity: '5', askingPrice: '1500', district: 'multan' })
+    .attach('images', jpeg, { filename: 'onion.jpg', contentType: 'image/jpeg' }).expect(201);
+  const [image] = created.body.listing.images;
+  expect(image).toMatch(/^\/uploads\/[0-9a-f-]{36}\.jpg$/);
+  await fs.unlink(path.join(UPLOAD_DIR, path.basename(image)));
+  const served = await request(app).get(image).buffer(true).parse((res, cb) => {
+    const chunks = [];
+    res.on('data', (c) => chunks.push(c));
+    res.on('end', () => cb(null, Buffer.concat(chunks)));
+  }).expect(200);
+  expect(served.headers['content-type']).toBe('image/jpeg');
+  expect(Buffer.compare(served.body, jpeg)).toBe(0);
+  await request(app).get('/uploads/not-a-real-file.jpg').expect(404);
+  await request(app).get('/uploads/..%2F..%2Fpackage.json').expect(404);
+  await Listing.deleteOne({ _id: created.body.listing.id || created.body.listing._id }); // keep later map counts exact
+});
+
+test('buyer map uses exact seller locations and leaves missing or legacy approximate locations unpinned', async () => {
+  const seller = await register('map.seller@example.com', 'map_seller', { role: 'farmer', name: 'Map Seller' });
+  const secondSeller = await register('map.second@example.com', 'map_second', { role: 'farmer' });
+  const buyer = await register('map.buyer@example.com', 'map_buyer');
+  const post = (token, coordinates, crop = 'onion') => request(app).post('/api/listings').set(auth(token))
+    .field({ crop, quantity: '12', askingPrice: '1800', district: 'multan', ...coordinates });
+  const farPoint = { lat: '30.17921', lng: '71.48173' };
+  const first = (await post(seller.token, farPoint).expect(201)).body.listing;
+  const same = (await post(secondSeller.token, farPoint).expect(201)).body.listing;
+  const unavailable = (await post(seller.token, {}).expect(201)).body.listing;
+  const confirmedDistrict = (await post(seller.token, { lat: '30.1575', lng: '71.5249' }).expect(201)).body.listing;
+  await post(seller.token, { lat: '30' }).expect(400);
+  await post(seller.token, { lat: ' ', lng: '71' }).expect(400);
+  await post(seller.token, { lat: '215', lng: '71' }).expect(400);
+  await post(seller.token, { lat: '0', lng: '0' }).expect(400);
+  const { lat, lng } = districtById.multan;
+  const { _id: legacy } = await Listing.create({
+    farmer: seller.user.id, crop: 'onion', category: 'vegetables', district: 'multan', quantity: 1, askingPrice: 1,
+    location: { type: 'Point', coordinates: [lng, lat] },
+  });
+  const stored = await Listing.findById(first.id).lean();
+  expect(stored.location.coordinates).toEqual([71.48173, 30.17921]);
+  expect(stored.locationSource).toBe('seller');
+  expect((await Listing.findById(unavailable.id).lean()).location).toBeUndefined();
+  const response = await request(app).get('/api/listings/nearby?scope=all&crop=onion').set(auth(buyer.token)).expect(200);
+  const byId = new Map(response.body.items.map((item) => [item.id, item]));
+  for (const id of [first.id, same.id]) {
+    expect(byId.get(id)).toMatchObject({ lat: 30.17921, lng: 71.48173, locationAvailable: true });
+    expect(Object.keys(byId.get(id).farmer).sort()).toEqual(['_id', 'district', 'name']);
+  }
+  expect(byId.get(first.id).farmer.name).toBe('Map Seller');
+  expect(byId.get(confirmedDistrict.id).locationAvailable).toBe(true);
+  for (const id of [unavailable.id, String(legacy)]) {
+    expect(byId.get(id)).toMatchObject({ lat: null, lng: null, locationAvailable: false });
+    expect(byId.get(id).location).toBeUndefined();
+  }
+  const near = await request(app).get('/api/listings/nearby?lat=30.17&lng=71.48&radiusKm=25&crop=onion')
+    .set(auth(buyer.token)).expect(200);
+  expect(near.body.items.map((item) => item.id).sort()).toEqual([first.id, same.id, confirmedDistrict.id].sort());
+  const otherArea = await request(app).get('/api/listings/nearby?lat=33.5651&lng=73.0169&radiusKm=100&crop=onion')
+    .set(auth(buyer.token)).expect(200);
+  expect(otherArea.body.items).toEqual([]);
+
+  const demo = demoListings[0];
+  const demoDistrict = districtById[demo.district];
+  const oldDemo = await Listing.create({
+    farmer: seller.user.id, crop: demo.crop, category: 'cereals', district: demo.district, description: demo.description,
+    quantity: demo.quantity, askingPrice: demo.askingPrice,
+    location: { type: 'Point', coordinates: [demoDistrict.lng + demo.jitter[1], demoDistrict.lat + demo.jitter[0]] },
+  });
+  const historical = await request(app).get('/api/listings/nearby?scope=all&crop=wheat').set(auth(buyer.token)).expect(200);
+  expect(historical.body.items.find((item) => item.id === String(oldDemo._id))).toMatchObject({
+    locationAvailable: false, lat: null, lng: null,
+  });
+
+  await Listing.insertMany(Array.from({ length: 200 }, () => ({
+    farmer: seller.user.id, crop: 'onion', category: 'vegetables', district: 'multan', quantity: 1, askingPrice: 1,
+  })));
+  const pages = await Promise.all([1, 2].map((page) => request(app)
+    .get(`/api/listings/nearby?scope=all&crop=onion&page=${page}`).set(auth(buyer.token)).expect(200)));
+  expect(pages[0].body.hasMore).toBe(true);
+  expect(pages[1].body.hasMore).toBe(false);
+  const paginatedIds = pages.flatMap(({ body }) => body.items.map((item) => item.id));
+  expect(new Set(paginatedIds).size).toBe(205);
 });
 
 describe('marketplace + bidding + escrow', () => {
@@ -214,7 +475,12 @@ describe('marketplace + bidding + escrow', () => {
     const id = orders.body.items[0].id;
 
     await request(app).post(`/api/orders/${id}/deliver`).set(auth(farmer.token)).expect(409); // not paid yet
-    const paid = await request(app).post(`/api/orders/${id}/pay`).set(auth(buyer.token)).send({ method: 'jazzcash', payerAccount: '03110000002' }).expect(200);
+    // A double tap sends the payment twice at once: only one may go through.
+    const pay = () => request(app).post(`/api/orders/${id}/pay`).set(auth(buyer.token)).send({ method: 'jazzcash', payerAccount: '03110000002' });
+    const [first, second] = await Promise.all([pay(), pay()]);
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    const paid = first.status === 200 ? first : second;
+    expect(await Transaction.countDocuments({ order: id, type: 'deposit' })).toBe(1);
     expect(paid.body.order.status).toBe('funded');
     expect(paid.body.order.farmer.phone).toBe('03110000001');
 

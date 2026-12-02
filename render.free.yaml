@@ -22,11 +22,15 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: EMAIL_FROM         # Zarai Connect <yourname@gmail.com>  (verified sender in Brevo)
+        sync: false
+      - key: BREVO_API_KEY      # Brevo > SMTP & API > API keys. Sends the 6-digit codes over HTTPS.
+        sync: false
       - key: ML_SERVICE_URL     # https://USERNAME-zaraiconnect-ml.hf.space
         sync: false
       - key: PUBLIC_URL         # https://zaraiconnect-api.onrender.com
         sync: false
-      - key: CORS_ORIGIN        # https://zaraiconnect-13e2f.web.app
+      - key: CORS_ORIGIN        # https://zaraiconnect.vercel.app (your Vercel URL)
         sync: false
       - key: GOOGLE_PROJECT_ID
         sync: false

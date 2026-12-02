@@ -1,109 +1,187 @@
 /* Disease detection, price prediction and weather. */
 const router = require('express').Router();
-const path = require('path');
+const { unlink } = require('node:fs/promises');
 const { z } = require('zod');
 const { DiseaseScan } = require('../models');
 const { requireAuth } = require('../middleware/auth');
-const { images, fileUrl, UPLOAD_DIR } = require('../middleware/upload');
+const { rawImages, fileUrl, backupUploads } = require('../middleware/upload');
 const { HttpError, validate } = require('../utils/http');
 const { TREATMENTS } = require('../data/treatments');
 const { cropById, districtById, GRADES } = require('../data/crops');
 const ml = require('../services/mlClient');
+const marketPrices = require('../services/marketPrices');
 const { getWeather } = require('../services/weather');
 
-const MIN_CONFIDENCE = 0.5;
-const MIN_CONFIDENCE_GAP = 0.15;
+const MIN_MODEL_SCORE = 0.60;
+const MAIZE_SIGNS = {
+  maize__cercospora_leaf_spot: 'rectangular_spots',
+  maize__common_rust: 'raised_pustules',
+  maize__northern_leaf_blight: 'long_lesions',
+  maize__healthy: 'no_visible_signs',
+};
+const score = z.number().min(0).max(1);
+const classifierOutput = z.object({
+  label: z.string(), raw_confidence: score, model: z.string().min(1),
+  top: z.array(z.object({ label: z.string(), raw_confidence: score })).min(1).max(3),
+  validation: z.object({ method: z.literal('leaf-gate-v1'), crop: z.string().min(1) }),
+  healthy_class_supported: z.boolean().optional(),
+  stability: z.object({
+    views: z.literal(3), matched: z.literal(3),
+    min_raw_score: score, required_score: score, passed: z.literal(true),
+  }),
+});
 
-router.post('/disease/detect', requireAuth, images.single('image'), async (req, res) => {
+const scanMessages = {
+  confirm_crop: {
+    en: 'The model found a possible match. Select the actual crop and scan again before using treatment guidance.',
+    ur: 'ماڈل نے ایک ممکنہ مماثلت بتائی ہے۔ علاج کا مشورہ لینے سے پہلے درست فصل منتخب کر کے دوبارہ اسکین کریں۔',
+  },
+  rice_symptoms_required: {
+    en: 'This model cannot assess healthy rice. If there are visible symptoms, confirm that below the crop selector and scan again. If the leaf looks healthy, continue monitoring.',
+    ur: 'یہ ماڈل صحت مند دھان کی پہچان نہیں کر سکتا۔ واضح علامات ہوں تو فصل کے انتخاب کے نیچے تصدیق کر کے دوبارہ اسکین کریں۔ پتہ صحت مند لگے تو نگرانی جاری رکھیں۔',
+  },
+  maize_sign_required: {
+    en: 'Select the signs you see on the maize leaf and scan again before opening treatment guidance. Maize leaf diseases can look alike in photos.',
+    ur: 'علاج کی رہنمائی سے پہلے مکئی کے پتے پر نظر آنے والی علامات چنیں اور دوبارہ اسکین کریں۔ مکئی کی پتی کی بیماریاں تصویر میں ایک جیسی لگ سکتی ہیں۔',
+  },
+  maize_sign_mismatch: {
+    en: 'The model’s suggestion and your observed leaf signs differ. Check another affected leaf and ask district agricultural extension if the signs are unclear or spreading.',
+    ur: 'ماڈل کی تجویز اور آپ کی درج کردہ علامات مختلف ہیں۔ ایک اور متاثرہ پتہ دیکھیں۔ علامات واضح نہ ہوں یا پھیل رہی ہوں تو ضلعی محکمہ زراعت سے پوچھیں۔',
+  },
+};
+
+function reviewScan(prediction, crop, input) {
+  const { label } = prediction;
+  if (!crop) return 'confirm_crop';
+  if (crop === 'rice' && !prediction.healthy_class_supported && input.symptoms !== 'yes') return 'rice_symptoms_required';
+  if (crop === 'maize') {
+    if (!input.maizeSign) return 'maize_sign_required';
+    if (input.maizeSign !== MAIZE_SIGNS[label]) return 'maize_sign_mismatch';
+  }
+  return null;
+}
+
+router.get('/disease/options', requireAuth, async (_req, res) => {
+  const { disease_model: model } = await ml.health();
+  if (!model?.loaded || !model.leaf_validation_loaded || !model.labels?.length) {
+    throw new HttpError(503, 'Disease detection is temporarily unavailable. Try again shortly.');
+  }
+  const crops = new Map();
+  for (const label of model.labels) {
+    const guide = TREATMENTS[label];
+    if (!guide) continue;
+    crops.set(guide.crop, (crops.get(guide.crop) ?? false) || guide.healthy);
+  }
+  res.json({ crops: [...crops].map(([id, healthy]) => ({ id, healthy })) });
+});
+
+function scanUpload(req, res, next) {
+  rawImages.single('image')(req, res, (err) => {
+    if (err?.code === 'LIMIT_FILE_SIZE') return next(new HttpError(413, 'Choose an image no larger than 8 MB'));
+    return next(err);
+  });
+}
+
+router.post('/disease/detect', requireAuth, scanUpload, async (req, res) => {
   if (!req.file) throw new HttpError(400, 'Attach a photo of the leaf');
-  const crop = typeof req.body.crop === 'string' ? req.body.crop : undefined;
-  const prediction = await ml.predictDisease(path.join(UPLOAD_DIR, req.file.filename), crop);
-  const confidence = prediction.raw_confidence ?? prediction.confidence;
-  const confident = confidence >= MIN_CONFIDENCE
-    && prediction.confidence - (prediction.top[1]?.confidence ?? 0) >= MIN_CONFIDENCE_GAP;
-  const top = prediction.top
-    .filter((candidate) => candidate.confidence > 0)
-    .map(({ label, confidence, raw_confidence }) => ({
-      label,
-      confidence: raw_confidence ?? confidence,
-      name: TREATMENTS[label]?.name || { en: label, ur: label },
-    }));
+  let scan;
+  try {
+    const input = validate(z.object({
+      crop: z.string().regex(/^[a-z][a-z0-9_]{0,40}$/).optional(),
+      symptoms: z.enum(['yes', 'no']).optional(),
+      maizeSign: z.enum(Object.values(MAIZE_SIGNS)).optional(),
+    }), req.body);
+    const crop = ['rice_basmati', 'rice_irri'].includes(input.crop) ? 'rice' : input.crop;
+    const response = classifierOutput.safeParse(await ml.predictDisease(req.file.path, crop));
+    const prediction = response.data;
+    const detectedCrop = prediction?.validation.crop;
+    if (!prediction || prediction.top[0].label !== prediction.label
+        || (crop && detectedCrop !== crop)
+        || prediction.raw_confidence !== prediction.top[0].raw_confidence
+        || new Set(prediction.top.map((item) => item.label)).size !== prediction.top.length
+        || prediction.top.some(({ label, raw_confidence }, i, all) => !Object.hasOwn(TREATMENTS, label)
+          || TREATMENTS[label].crop !== detectedCrop || (i > 0 && raw_confidence > all[i - 1].raw_confidence))) {
+      throw new HttpError(502, 'The disease model returned an invalid result. Try again shortly.');
+    }
 
-  const scan = await DiseaseScan.create({
-    user: req.user._id,
-    image: fileUrl(req.file),
-    label: prediction.label,
-    crop: prediction.label.split('__')[0],
-    confidence,
-    top,
-  });
-
-  const treatment = confident ? TREATMENTS[prediction.label] || null : null;
-  res.json({
-    scanId: scan._id,
-    image: scan.image,
-    label: prediction.label,
-    confidence,
-    top,
-    confident,
-    treatment,
-    message: confident
-      ? null
-      : {
-          en: 'The model is uncertain. Check that the selected crop is correct and retake a clear close-up of one affected leaf in daylight. If symptoms are spreading, ask your local agriculture extension officer.',
-          ur: 'ماڈل کو نتیجے پر یقین نہیں۔ درست فصل منتخب کریں اور دن کی روشنی میں ایک متاثرہ پتے کی واضح تصویر قریب سے لیں۔ علامات پھیل رہی ہوں تو محکمہ زراعت کے مقامی افسر سے رجوع کریں۔',
-        },
-    model: prediction.model,
-  });
+    const { label, raw_confidence: confidence, model, stability } = prediction;
+    const minimum = TREATMENTS[label].healthy ? 0.8 : MIN_MODEL_SCORE;
+    if (stability.min_raw_score > confidence || stability.min_raw_score < minimum
+        || stability.required_score !== minimum) {
+      throw new HttpError(502, 'The disease model returned an invalid consistency check. Try again shortly.');
+    }
+    const reason = reviewScan(prediction, crop, input);
+    if (reason === 'rice_symptoms_required') {
+      return res.json({
+        scanId: null, image: null, label: null, confidence: null, top: [], model, confident: false, reason,
+        treatment: null, message: scanMessages[reason],
+      });
+    }
+    const top = prediction.top.filter((item) => item.raw_confidence > 0)
+      .map((item) => ({ label: item.label, confidence: item.raw_confidence, name: TREATMENTS[item.label].name }));
+    scan = await DiseaseScan.create({
+      user: req.user._id, image: fileUrl(req.file), label, crop: TREATMENTS[label].crop, confidence, top,
+      ...(reason ? { reviewReason: reason } : {}),
+    });
+    // Back up only photos that are kept, so rejected scans leave nothing behind.
+    await backupUploads([req.file]).catch((error) => console.error('[disease] Could not back up scan photo', error.message));
+    res.json({
+      scanId: scan._id, image: scan.image, label, confidence, top, model, confident: !reason, reason, stability,
+      treatment: reason ? null : TREATMENTS[label], message: reason ? scanMessages[reason] : null,
+    });
+  } finally {
+    if (!scan) await unlink(req.file.path).catch((error) => {
+      if (error.code !== 'ENOENT') console.error('[disease] Could not clean up rejected upload', error.code);
+    });
+  }
 });
 
 router.get('/disease/history', requireAuth, async (req, res) => {
   const scans = await DiseaseScan.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(50);
-  res.json({ items: scans.map((s) => ({ ...s.toObject(), name: TREATMENTS[s.label]?.name || null })) });
+  res.json({ items: scans.map((s) => ({
+    ...s.toObject(), name: TREATMENTS[s.label]?.name || null, weakMatch: Boolean(s.reviewReason) || !(s.confidence >= MIN_MODEL_SCORE),
+  })) });
 });
 
 router.get('/disease/treatments', requireAuth, (_req, res) => res.json({ items: Object.values(TREATMENTS) }));
 
+router.get('/price/options', requireAuth, (_req, res) => res.json({ variants: marketPrices.quoteOptions }));
+
 router.post('/price/predict', requireAuth, async (req, res) => {
   const body = validate(
     z.object({
-      crop: z.string().refine((c) => cropById[c], 'Unknown crop'),
+      crop: z.string().refine((c) => Object.hasOwn(cropById, c), 'Unknown crop'),
       grade: z.enum(GRADES).default('B'),
-      quantity: z.coerce.number().positive(),
+      quantity: z.union([
+        z.number(),
+        z.string().trim().regex(/^(?:\d+(?:\.\d*)?|\.\d+)$/).transform(Number),
+      ]).pipe(z.number().positive().max(400_000_000)),
       quantityUnit: z.enum(['maund', 'kg']).default('maund'),
-      district: z.string().refine((d) => districtById[d], 'Unknown district'),
-      month: z.coerce.number().int().min(1).max(12).default(new Date().getMonth() + 1),
+      district: z.string().refine((d) => Object.hasOwn(districtById, d), 'Unknown district'),
+      market: z.string().refine((d) => Object.hasOwn(districtById, d), 'Unknown market').optional(),
+      variant: z.string().regex(/^[a-z0-9_]+$/).max(30).optional(),
+    }).refine((p) => p.quantityUnit === 'kg' || p.quantity <= 10_000_000, {
+      message: 'Quantity exceeds the supported weight', path: ['quantity'],
     }),
     req.body
   );
-  // Convert kg to maund (1 maund = 40 kg) for ML model compatibility
-  const qtyInMaund = body.quantityUnit === 'kg' ? body.quantity / 40 : body.quantity;
-  const predictBody = {
-    crop: body.crop,
-    grade: body.grade,
-    quantity: qtyInMaund,
-    district: body.district,
-    month: body.month,
-  };
-  const p = await ml.predictPrice(predictBody);
-  // ML model predicts total price for the given quantity in maund
-  const totalPrice = p.predicted || 0;
-  // If user entered kg, also show per-kg rate for reference
-  const pricePerKg = qtyInMaund > 0 ? totalPrice / (qtyInMaund * 40) : 0;
+  const quote = await marketPrices.getMarketQuote(body);
   res.json({
-    ...p,
-    input: { ...body, quantity: body.quantityUnit === 'kg' ? `${body.quantity} kg` : `${body.quantity} maund` },
-    unit: body.quantityUnit === 'kg'
-      ? 'PKR per kg (converted from maund for model)'
-      : 'PKR per maund (40 kg)',
-    totalPrice,
-    pricePerKg: pricePerKg > 0 ? Math.round(pricePerKg) : null,
+    ...quote,
+    input: body,
+    predicted: quote.pricePerMaund ?? null, // per-maund field for existing listing clients
+    unit: 'PKR per maund (40 kg)',
+    data_source: 'amis',
+    ...marketPrices.quoteTotals(quote, body.quantity, body.quantityUnit),
     showPricePerKg: body.quantityUnit === 'kg',
   });
 });
 
 router.get('/weather', requireAuth, async (req, res) => {
-  const q = validate(z.object({ lat: z.coerce.number().optional(), lng: z.coerce.number().optional(), district: z.string().optional() }), req.query);
+  const q = validate(z.object({
+    lat: z.coerce.number().optional(), lng: z.coerce.number().optional(), district: z.string().optional(),
+    detail: z.literal('hourly').optional(),
+  }), req.query);
   let { lat, lng } = q;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     const asked = districtById[q.district];
@@ -114,7 +192,7 @@ router.get('/weather', requireAuth, async (req, res) => {
     else if (home) ({ lat, lng } = home);
     else throw new HttpError(400, 'Location is required');
   }
-  res.json(await getWeather(lat, lng));
+  res.json(await getWeather(lat, lng, { includeHourly: q.detail === 'hourly' }));
 });
 
 module.exports = router;

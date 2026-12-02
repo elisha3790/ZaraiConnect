@@ -17,6 +17,8 @@ const userSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     // Never returned by a normal query; auth/login selects it explicitly.
     passwordHash: { type: String, required: true, select: false },
+    // Set when the user proved they own the email (6-digit code). Seeded demo accounts are pre-verified.
+    emailVerifiedAt: Date,
     name: { type: String, required: true, trim: true },
     role: { type: String, enum: ['farmer', 'buyer', 'admin'], required: true },
     // Optional contact number, used after a bid is accepted. Not used for login.
@@ -61,6 +63,7 @@ userSchema.methods.toPublic = function toPublic() {
       ? { lng: this.location.coordinates[0], lat: this.location.coordinates[1] }
       : null,
     isBlocked: this.isBlocked,
+    emailVerified: Boolean(this.emailVerifiedAt),
     createdAt: this.createdAt,
   };
 };

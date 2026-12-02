@@ -44,7 +44,43 @@ function owmToCondition(main = '') {
   return 'cloudy';
 }
 
-async function fromOpenMeteo(lat, lng) {
+const HOURLY_FIELDS = {
+  temp: 'temperature_2m',
+  humidity: 'relative_humidity_2m',
+  windKmh: 'wind_speed_10m',
+  windFrom: 'wind_direction_10m',
+  daylight: 'is_day',
+  code: 'weather_code',
+};
+const INTERVAL_FIELDS = {
+  gustKmh: 'wind_gusts_10m',
+  rainMm: 'precipitation',
+  rainChance: 'precipitation_probability',
+};
+
+function hourlyForecast(data) {
+  const hours = data.hourly;
+  if (!Array.isArray(hours?.time) || hours.time.length < 2) return null;
+  const read = (field, index) => Number.isFinite(hours[field]?.[index]) ? hours[field][index] : null;
+  // Five local days cover 72 hours of eligible starts plus a 24-hour rainfast check.
+  const slots = hours.time.slice(0, 120).map((start, i) => {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:00$/.test(start)) return null;
+    const time = Date.parse(`${start}+05:00`);
+    if (!Number.isFinite(time)) return null;
+    const contiguous = Date.parse(`${hours.time[i + 1]}+05:00`) - time === 3_600_000;
+    return {
+      time,
+      ...Object.fromEntries(Object.entries(HOURLY_FIELDS).map(([key, field]) => [key, read(field, i)])),
+      // Open-Meteo sums rain and reports max gust for the hour ending at its timestamp.
+      ...Object.fromEntries(Object.entries(INTERVAL_FIELDS).map(([key, field]) => [
+        key, contiguous ? read(field, i + 1) : null,
+      ])),
+    };
+  }).filter(Boolean);
+  return slots.length ? { source: 'open-meteo', timezone: 'Asia/Karachi', slots } : null;
+}
+
+async function fromOpenMeteo(lat, lng, includeHourly) {
   const { data } = await axios.get('https://api.open-meteo.com/v1/forecast', {
     timeout: REQUEST_TIMEOUT,
     params: {
@@ -55,11 +91,13 @@ async function fromOpenMeteo(lat, lng) {
         'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,relative_humidity_2m_mean',
       timezone: 'Asia/Karachi',
       forecast_days: 7,
+      ...(includeHourly ? { hourly: [...Object.values(HOURLY_FIELDS), ...Object.values(INTERVAL_FIELDS)].join(',') } : {}),
     },
   });
   const d = data.daily;
   return {
     source: 'open-meteo',
+    ...(includeHourly ? { hourly: hourlyForecast(data) } : {}),
     current: {
       temp: data.current.temperature_2m,
       humidity: data.current.relative_humidity_2m,
@@ -151,12 +189,16 @@ async function fromOpenWeatherStandard(lat, lng) {
   };
 }
 
-async function fetchForecast(lat, lng) {
-  const openMeteo = () => fromOpenMeteo(lat, lng).catch(() => fromOpenMeteo(lat, lng));
+async function fetchForecast(lat, lng, includeHourly) {
+  const openMeteo = () => fromOpenMeteo(lat, lng, includeHourly).catch(() => fromOpenMeteo(lat, lng));
   if (!config.weather.openWeatherKey) return openMeteo();
   if (config.weather.openWeatherOneCall) {
     try {
-      return await fromOpenWeatherOneCall(lat, lng);
+      if (!includeHourly) return await fromOpenWeatherOneCall(lat, lng);
+      const [oneCall, meteo] = await Promise.all([
+        fromOpenWeatherOneCall(lat, lng), openMeteo().catch(() => null),
+      ]);
+      return { ...oneCall, hourly: meteo?.hourly ?? null };
     } catch (err) {
       console.warn('[weather] OpenWeather One Call unavailable:', err.response?.status || 'request failed');
     }
@@ -172,7 +214,10 @@ async function fetchForecast(lat, lng) {
   const completeDays = new Map(standard.daily.filter((day) => day.complete).map((day) => [day.date, day]));
   const daily = meteoResult.value.daily.map((day) => completeDays.get(day.date) || day);
   const usesOpenWeatherDays = daily.some((day) => day.complete);
-  return { ...standard, daily, forecastSource: usesOpenWeatherDays ? 'mixed' : 'open-meteo' };
+  return {
+    ...standard, daily, forecastSource: usesOpenWeatherDays ? 'mixed' : 'open-meteo',
+    ...(includeHourly ? { hourly: meteoResult.value.hourly ?? null } : {}),
+  };
 }
 
 const isWet = (day) => day.rainChance >= 60 || day.rainMm >= 5;
@@ -232,17 +277,19 @@ function buildAdvisories(forecast) {
   return out;
 }
 
-async function getWeather(lat, lng) {
+async function getWeather(lat, lng, { includeHourly = false } = {}) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new HttpError(400, 'lat and lng are required');
-  const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) throw new HttpError(400, 'lat/lng out of range');
+  const key = `${lat.toFixed(2)},${lng.toFixed(2)}${includeHourly ? ':hourly' : ''}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  const ttl = includeHourly && !hit?.value.hourly ? 60_000 : CACHE_MS;
+  if (hit && Date.now() - hit.at < ttl) return hit.value;
 
   let forecast;
   try {
-    forecast = await fetchForecast(lat, lng);
+    forecast = await fetchForecast(lat, lng, includeHourly);
   } catch {
-    if (hit) return hit.value;
+    if (hit) return includeHourly ? { ...hit.value, hourly: null, stale: true } : hit.value;
     throw new HttpError(503, 'Weather service temporarily unavailable');
   }
   const decorate = (x) => ({ ...x, conditionText: CONDITIONS[x.condition] });
@@ -251,7 +298,9 @@ async function getWeather(lat, lng) {
     current: decorate(forecast.current),
     daily: forecast.daily.map(decorate),
     advisories: buildAdvisories(forecast),
+    ...(includeHourly ? { hourly: forecast.hourly ?? null, fetchedAt: new Date().toISOString() } : {}),
   };
+  if (cache.size >= 500) cache.delete(cache.keys().next().value); // bounded: drop the oldest entry
   cache.set(key, { at: Date.now(), value });
   return value;
 }

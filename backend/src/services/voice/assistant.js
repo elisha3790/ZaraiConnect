@@ -6,7 +6,7 @@ const { detectIntent } = require('./intent');
 const { synthesize } = require('./tts');
 const { cropById, districtById } = require('../../data/crops');
 const FAQ = require('../../data/faq');
-const ml = require('../mlClient');
+const { getMarketQuote } = require('../marketPrices');
 const { getWeather } = require('../weather');
 const nlu = require('./nlu');
 const { handleListing } = require('./listing');
@@ -43,25 +43,23 @@ const handlers = {
     const crop = cropById[params.crop];
     const districtId = params.district || user?.district || 'lahore';
     const district = districtById[districtId] || districtById.lahore;
-    const input = { crop: crop.id, grade: 'B', quantity: params.quantity || 100, district: district.id, month: new Date().getMonth() + 1 };
-    try {
-      const p = await ml.predictPrice(input);
-      const market = districtById[p.market_used] || district;
-      const fallback = market.id !== district.id;
+    const input = { crop: crop.id, grade: 'B', quantity: params.quantity || 100, district: district.id };
+    const p = await getMarketQuote(input);
+    if (p.kind === 'unavailable') {
       return {
-        reply: {
-          ur: `${district.ur} میں ${crop.ur} کی منصفانہ قیمت تقریباً ${fmt(p.predicted)} روپے فی من ہے، یعنی ${fmt(p.low)} سے ${fmt(p.high)} روپے تک۔${fallback ? ` یہ تخمینہ ${market.ur} منڈی کی قیمتوں پر مبنی ہے۔` : ''}`,
-          en: `The fair price of ${crop.en} in ${district.en} is about PKR ${fmt(p.predicted)} per maund (range ${fmt(p.low)}–${fmt(p.high)}).${fallback ? ` This estimate uses ${market.en} mandi data.` : ''}`,
-        },
-        action: { screen: 'Price', params: input },
-        data: p,
-      };
-    } catch {
-      return {
-        reply: { ur: 'معاف کیجیے، قیمت کی سروس ابھی دستیاب نہیں۔', en: 'Sorry, the price service is not available right now.' },
+        reply: { ur: 'اس فصل اور علاقے کا تصدیق شدہ تازہ تھوک نرخ دستیاب نہیں۔ مقامی منڈی سے موجودہ نرخ معلوم کریں۔', en: 'A recent verified wholesale rate is unavailable for this crop and area. Ask your local mandi for a current quote.' },
         action: { screen: 'Price', params: input },
       };
     }
+    const amount = p.pricePerMaund === null ? `${fmt(p.low)}–${fmt(p.high)}` : fmt(p.pricePerMaund);
+    return {
+      reply: {
+        ur: `اے ایم آئی ایس کے مطابق ${p.date} کو ${p.market.ur} منڈی میں ${p.commodity.ur} کا رپورٹ شدہ تھوک نرخ ${amount} روپے فی من تھا۔ اصل فروخت کا نرخ مختلف ہو سکتا ہے۔`,
+        en: `AMIS reported ${p.commodity.en} at PKR ${amount} per maund in ${p.market.en} mandi on ${p.date}. Your actual sale price may differ.`,
+      },
+      action: { screen: 'Price', params: input },
+      data: p,
+    };
   },
 
   async weather({ params, user, lat, lng }) {

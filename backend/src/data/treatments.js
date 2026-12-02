@@ -12,6 +12,11 @@ const SAFETY = l(
 );
 
 const sources = {
+  pakistanProducts: ['Pakistan Department of Plant Protection', 'https://plantprotection.gov.pk/services/pesticide-registration/list-of-registered-pesticides-in-pakistan/'],
+  pakistanDiagnostics: ['Punjab Plant Protection Research Institute', 'https://agripunjab.gov.pk/ppri-stations'],
+  niabRice: ['NIAB Faisalabad rice disease guide', 'https://www.niab.org.pk/Brochure/Important_Rice_Diseases.pdf'],
+  punjabMaize: ['Punjab Agriculture Department maize manual', 'https://agripunjab.gov.pk/system/files/Maize-Cultivation-with-HEIS.pdf#page=77'],
+  cottonPests: ['Pakistan CCRI cotton pest scouting', 'https://ccri.gov.pk/ento.html'],
   wheatFungicides: ['AHDB', 'https://ahdb.org.uk/knowledge-library/foliar-fungicide-activity-and-seed-treatment-options-for-wheat'],
   stripeRust: ['WSU Extension', 'https://smallgrains.wsu.edu/disease-resources/foliar-fungal-diseases/stripe-rust/'],
   stemRust: ['Agriculture Victoria', 'https://agriculture.vic.gov.au/biosecurity/plant-diseases/grain-pulses-and-cereal-diseases/stem-rust-of-wheat'],
@@ -30,18 +35,22 @@ const sources = {
   cottonWilt: ['UC IPM', 'https://ipm.ucanr.edu/agriculture/cotton/fusarium-wilt/'],
   cottonResearch: ['Pakistan Central Cotton Research Institute', 'https://ccri.gov.pk/pathology.html'],
   whitefly: ['UC IPM', 'https://ipm.ucanr.edu/agriculture/cotton/sweetpotato-whitefly-silverleaf-whitefly/'],
-  neem: ['ICAR cotton pest advisory', 'https://nriipm.res.in/ncipmpdfs/Advisory/CottonAdvisory1_.pdf'],
 };
 
 function guide(crop, name, severity, { symptoms, references, ...treatment }) {
+  const guidanceSources = severity === 'none' ? references : [...references, 'pakistanDiagnostics', 'pakistanProducts'];
   return {
     crop, name, severity, healthy: severity === 'none', symptoms, treatment,
     summary: treatment.method,
-    sources: references.map((key) => {
+    sources: guidanceSources.map((key) => {
       const [name, url] = sources[key];
       return { name, url };
     }),
     reviewed: false,
+    reviewNotice: severity === 'none' ? null : l(
+      'This is scouting and management guidance. Product, dose and suitability for your field have not been verified. Before any spray, confirm the diagnosis with district agricultural extension and check the current Pakistan registration and label for this crop and target.',
+      'یہ معائنے اور انتظام کی رہنمائی ہے۔ دوا، خوراک اور آپ کے کھیت کے لیے موزونیت کی تصدیق نہیں ہوئی۔ اسپرے سے پہلے ضلعی محکمہ زراعت سے تشخیص اور اس فصل و مسئلے کے لیے پاکستان میں موجودہ رجسٹریشن اور لیبل چیک کریں۔',
+    ),
     safety: treatment.spray || treatment.organic ? SAFETY : null,
     disclaimer: severity === 'none' ? null : DISCLAIMER,
   };
@@ -109,25 +118,25 @@ const TREATMENTS = {
     prevention: l('Plant locally adapted blight-resistant varieties and remove volunteer rice and grassy weeds around bunds.', 'علاقے کے مطابق جھلساؤ سے مزاحم قسم لگائیں اور مینڈوں کے گرد خود رو دھان اور گھاس ختم کریں۔'),
     care: l('If seedlings wilt quickly, take samples to extension to distinguish bacterial blight from other causes of wilt.', 'اگر پنیری تیزی سے مرجھائے تو نمونے محکمہ زراعت لے جائیں تاکہ دوسری وجوہات سے فرق کیا جا سکے۔'),
     chemicalNote: l('A fungicide will not cure bacterial blight. Routine curative sprays are not recommended.', 'پھپھوندی کش دوا بیکٹیریائی جھلساؤ کا علاج نہیں۔ علاج کے لیے معمول کا اسپرے تجویز نہیں کیا جاتا۔'),
-    references: ['riceBlight', 'rice'],
+    references: ['niabRice', 'riceBlight'],
   }),
   rice__brown_spot: guide('rice', l('Brown spot', 'دھان کے بھورے دھبے'), 'medium', {
     symptoms: l('Small round to oval brown spots can develop a gray center and a dark rim. Severe disease can also spot the grain.', 'چھوٹے گول یا بیضوی بھورے دھبوں کا بیچ سرمئی اور کنارہ گہرا ہو سکتا ہے۔ شدید بیماری میں دانوں پر بھی دھبے آتے ہیں۔'),
     method: l('Inspect thin or stressed patches first. Correct uneven water supply and check for nutrient stress before deciding about a spray.', 'پہلے کمزور یا کم گھنے حصے دیکھیں۔ اسپرے کا فیصلہ کرنے سے پہلے پانی کی غیر یکساں فراہمی درست کریں اور غذائی کمی دیکھیں۔'),
     fertilizer: l('Use a soil or tissue test to check potassium and other limiting nutrients. Correct confirmed deficiencies instead of applying extra urea by default.', 'پوٹاش اور دوسری غذائی کمیوں کے لیے مٹی یا پتے کا ٹیسٹ کرائیں۔ بلا ضرورت یوریا کے بجائے صرف ثابت شدہ کمی دور کریں۔'),
     prevention: l('Use certified seed and avoid saving seed from visibly spotted grain. Choose a locally suitable tolerant variety where available.', 'تصدیق شدہ بیج لگائیں اور واضح دھبوں والے دانوں کو بیج کے لیے نہ رکھیں۔ دستیاب ہو تو علاقے کی متحمل قسم لیں۔'),
-    care: l('Check whether new leaves improve after fixing water or nutrition problems. Get advice if spotting spreads toward the panicles.', 'پانی یا غذائیت درست کرنے کے بعد نئے پتے دیکھیں۔ دھبے بالیوں کی طرف بڑھیں تو مشورہ لیں۔'),
+    care: l('Compare rounded brown spots with the pointed lesions typical of blast. Recheck new leaves after correcting water or nutrition problems. Get advice if the spots reach the panicle or grain.', 'گول بھورے دھبوں کا بلاسٹ کے نوکیلے دھبوں سے موازنہ کریں۔ پانی یا غذائیت درست کرنے کے بعد نئے پتے دیکھیں۔ دھبے بالی یا دانے تک پہنچیں تو مشورہ لیں۔'),
     chemicalNote: l('If damage is severe, ask extension whether a locally registered brown-spot seed or foliar treatment is justified.', 'شدید نقصان پر محکمہ زراعت سے پوچھیں کہ بھورے دھبوں کے لیے بیج یا پتوں کی مقامی منظور شدہ دوا ضروری ہے یا نہیں۔'),
-    references: ['rice', 'riceManagement'],
+    references: ['niabRice', 'rice', 'riceManagement'],
   }),
   rice__leaf_blast: guide('rice', l('Leaf blast', 'دھان کا لیف بلاسٹ'), 'high', {
     symptoms: l('Spindle-shaped lesions have pointed ends, pale or gray centers, and dark borders. Blast may also damage the panicle neck.', 'دھبے تکلے کی شکل کے، نوکیلے اور گہرے کناروں والے ہوتے ہیں اور بیچ ہلکا یا سرمئی ہوتا ہے۔ بالی کی گردن بھی متاثر ہو سکتی ہے۔'),
     method: l('Keep irrigated plots from drying out where the local water plan allows. Scout around booting and heading and ask about protecting panicles in a high-risk field.', 'مقامی آبی منصوبے کے مطابق آبپاش کھیت کو خشک ہونے سے بچائیں۔ بالی بننے اور نکلنے پر معائنہ کریں اور زیادہ خطرے والے کھیت میں بالیوں کے تحفظ کا مشورہ لیں۔'),
-    spray: l('Azoxystrobin is an example to check with extension for rice blast. Follow local guidance on timing and rotate modes of action as the label directs.', 'ایزوکسی اسٹروبن بلاسٹ کے لیے ایک ممکنہ مثال ہے۔ مقامی وقت کی ہدایت لیں اور لیبل کے مطابق اثر کے مختلف طریقوں والی دوائیں باری باری استعمال کریں۔'),
+    spray: l('If blast is confirmed near heading, ask district extension whether a registered rice-blast fungicide is warranted and when it should be applied.', 'بالی نکلنے کے قریب بلاسٹ کی تصدیق ہو تو ضلعی محکمہ زراعت سے پوچھیں کہ دھان کے بلاسٹ کے لیے منظور شدہ پھپھوندی کش دوا ضروری ہے یا نہیں اور اسے کب لگانا ہے۔'),
     fertilizer: l('Avoid heavy nitrogen top-dressing. Correct potassium or other deficits only when testing supports it.', 'نائٹروجن کی بھاری اضافی خوراک نہ دیں۔ پوٹاش یا دیگر کمی صرف ٹیسٹ کی بنیاد پر پوری کریں۔'),
     prevention: l('Choose a locally resistant rice variety and use clean seed. Avoid dense planting and repeated water stress.', 'مقامی مزاحم قسم اور صاف بیج استعمال کریں۔ گھنی کاشت اور بار بار پانی کی کمی سے بچیں۔'),
     care: l('Inspect panicle necks during heading. Seek prompt advice if necks darken or panicles turn white.', 'بالی نکلنے پر اس کی گردن دیکھیں۔ گردن گہری ہو یا بالیاں سفید ہوں تو فوری مشورہ کریں۔'),
-    references: ['riceBlast', 'rice'],
+    references: ['niabRice', 'riceBlast', 'rice'],
   }),
   rice__leaf_smut: guide('rice', l('Leaf smut', 'دھان کے پتوں کی کانگیاری'), 'low', {
     symptoms: l('Small raised black marks form on leaf blades late in the season. These are leaf symptoms rather than blackened kernels.', 'موسم کے آخر میں پتوں پر چھوٹے ابھرے کالے نشان بنتے ہیں۔ یہ نشان پتوں پر ہوتے ہیں، دانوں پر نہیں۔'),
@@ -140,16 +149,16 @@ const TREATMENTS = {
   maize__cercospora_leaf_spot: guide('maize', l('Gray leaf spot', 'مکئی کے سرمئی دھبے'), 'medium', {
     symptoms: l('Straight-sided rectangular tan or gray lesions are bounded by leaf veins, often on lower leaves first.', 'رگوں کے درمیان سیدھے کناروں والے مستطیل خاکی یا سرمئی دھبے اکثر پہلے نچلے پتوں پر ہوتے ہیں۔'),
     method: l('Scout around tasseling. If lesions are spreading toward the ear leaf in a susceptible hybrid, ask whether treatment will protect enough healthy leaf area to pay off.', 'پھول آنے کے قریب معائنہ کریں۔ حساس ہائبرڈ میں دھبے بھٹے کے ساتھ والے پتے تک بڑھیں تو پوچھیں کہ علاج سے کافی صحت مند پتے بچیں گے یا نہیں۔'),
-    spray: l('Azoxystrobin or a locally registered mixture can be considered when risk is high. Confirm the gray leaf spot use and crop stage on the label.', 'زیادہ خطرے پر ایزوکسی اسٹروبن یا مقامی منظور شدہ مرکب پر مشورہ لیں۔ لیبل پر سرمئی دھبوں اور فصل کے مرحلے کی تصدیق کریں۔'),
+    spray: l('If disease spreads toward the ear leaf before grain fill, ask extension whether a registered product for gray leaf spot in maize is justified.', 'دانہ بھرنے سے پہلے بیماری بھٹے کے ساتھ والے پتے تک پہنچے تو پوچھیں کہ مکئی کے سرمئی دھبوں کے لیے منظور شدہ دوا ضروری ہے یا نہیں۔'),
     fertilizer: l('Do not add fertilizer to treat lesions. Correct documented nutrient shortages through the normal program.', 'دھبوں کے علاج کے لیے کھاد نہ ڈالیں۔ ثابت شدہ غذائی کمی معمول کے منصوبے کے مطابق دور کریں۔'),
     prevention: l('Select a tolerant hybrid and rotate with a non-host crop. Manage maize residue while preserving soil cover where erosion is a concern.', 'متحمل ہائبرڈ لگائیں اور ایسی فصل سے ردوبدل کریں جسے یہ بیماری نہ لگے۔ کٹاؤ کے خطرے میں مٹی کی حفاظتی تہہ برقرار رکھتے ہوئے باقیات سنبھالیں۔'),
     care: l('Recheck the ear leaf after humid spells and photograph representative plants to compare progress.', 'نم موسم کے بعد بھٹے کے ساتھ والا پتا دوبارہ دیکھیں اور تبدیلی جانچنے کے لیے نمائندہ پودوں کی تصویر لیں۔'),
-    references: ['grayLeafSpot', 'maizeFungicides'],
+    references: ['grayLeafSpot', 'punjabMaize'],
   }),
   maize__common_rust: guide('maize', l('Common rust', 'مکئی کی عام کنگی'), 'low', {
     symptoms: l('Small cinnamon-brown raised pustules appear on both sides of the leaf. Older pustules may darken.', 'پتے کے دونوں طرف چھوٹے دارچینی مائل بھورے ابھرے دھبے بنتے ہیں۔ پرانے دھبے گہرے ہو سکتے ہیں۔'),
     method: l('Compare both sides of affected leaves and check severity. Mild common rust in field maize usually needs monitoring only. Sweet maize and susceptible material can need closer attention.', 'پتے کے دونوں رخ دیکھیں اور شدت جانچیں۔ دانہ والی مکئی میں ہلکی کنگی عموماً نگرانی چاہتی ہے۔ میٹھی یا حساس مکئی کو زیادہ قریب سے دیکھیں۔'),
-    spray: l('If rust is severe and early on susceptible maize, ask whether a locally registered option such as propiconazole is appropriate for common rust.', 'حساس مکئی میں ابتدا ہی میں شدید کنگی ہو تو پوچھیں کہ عام کنگی کے لیے پروپیکونازول جیسی مقامی منظور شدہ دوا مناسب ہے یا نہیں۔'),
+    spray: l('Scout both sides of the leaf before deciding on treatment. Ask extension to confirm common rust and whether a registered maize product is justified if rust is severe and starts early.', 'علاج سے پہلے پتے کے دونوں رخ دیکھیں۔ کنگی ابتدا میں شدید ہو تو محکمہ زراعت سے عام کنگی کی تصدیق اور منظور شدہ دوا کی ضرورت پوچھیں۔'),
     fertilizer: l('Keep the planned nutrient program. Extra fertilizer does not remove rust pustules.', 'غذائیت کا طے شدہ منصوبہ جاری رکھیں۔ اضافی کھاد کنگی کے دھبے ختم نہیں کرتی۔'),
     prevention: l('Choose a hybrid with a good local common-rust resistance rating and scout during cool, moist weather.', 'عام کنگی کے خلاف مقامی طور پر اچھی مزاحمت والا ہائبرڈ لیں اور ٹھنڈے نم موسم میں معائنہ کریں۔'),
     care: l('If pustules are mostly on the upper side and bright orange, get a check for southern rust before making a spray decision.', 'اگر ابھار زیادہ تر اوپری سطح پر اور چمکدار نارنجی ہوں تو اسپرے سے پہلے مکئی کی جنوبی کنگی کی جانچ کرائیں۔'),
@@ -158,11 +167,11 @@ const TREATMENTS = {
   maize__northern_leaf_blight: guide('maize', l('Northern corn leaf blight', 'مکئی کا شمالی پتوں کا جھلساؤ'), 'high', {
     symptoms: l('Long gray-green or tan cigar-shaped lesions can merge and kill large areas of the leaf.', 'سرمئی سبز یا خاکی، سگار نما لمبے دھبے مل کر پتے کا بڑا حصہ خشک کر سکتے ہیں۔'),
     method: l('Scout around tasseling and check the leaves near the ear. Early spread in a susceptible hybrid under wet conditions calls for prompt advice.', 'پھول آنے کے قریب بھٹے کے آس پاس کے پتے دیکھیں۔ نم حالات میں حساس ہائبرڈ پر جلد پھیلاؤ ہو تو فوری مشورہ کریں۔'),
-    spray: l('For high-risk fields, ask about a locally registered fungicide such as a pyraclostrobin-containing product labeled for northern leaf blight.', 'زیادہ خطرے والے کھیت میں پائراکلوسٹروبن والی ایسی مقامی منظور شدہ دوا پوچھیں جس پر شمالی جھلساؤ درج ہو۔'),
+    spray: l('Ask extension to distinguish this blight from gray leaf spot. If early disease threatens the ear leaf, ask whether a registered maize fungicide is justified after field inspection.', 'محکمہ زراعت سے اس جھلساؤ اور سرمئی دھبے میں فرق کی تصدیق کروائیں۔ بیماری ابتدا میں بھٹے کے پتے تک پہنچے تو معائنے کے بعد منظور شدہ دوا کی ضرورت پوچھیں۔'),
     fertilizer: l('Continue the planned nutrient program. Diagnose nutrient stress separately before applying extra fertilizer.', 'غذائیت کا معمول کا منصوبہ جاری رکھیں۔ اضافی کھاد سے پہلے غذائی دباؤ کی الگ تشخیص کریں۔'),
     prevention: l('Use resistant hybrids, rotate away from maize, and manage infected residue in line with local soil conservation guidance.', 'مزاحم ہائبرڈ استعمال کریں، مکئی کے بعد فصل بدلیں اور متاثرہ باقیات مقامی تحفظِ مٹی کی ہدایات کے تحت سنبھالیں۔'),
     care: l('Monitor new lesions during grain fill and record severely affected areas for harvest and next-season planning.', 'دانہ بھرنے کے دوران نئے دھبے دیکھیں اور شدید متاثرہ حصے کٹائی اور اگلی فصل کی منصوبہ بندی کے لیے نوٹ کریں۔'),
-    references: ['northernBlight', 'maizeFungicides'],
+    references: ['northernBlight', 'punjabMaize'],
   }),
   cotton__bacterial_blight: guide('cotton', l('Bacterial blight', 'کپاس کا بیکٹیریائی جھلساؤ'), 'high', {
     symptoms: l('Angular water-soaked spots become dark, often with yellow edges. Dark streaks or lesions can appear on stems and bolls.', 'زاویہ دار پانی جیسے دھبے گہرے ہو جاتے ہیں اور کنارے اکثر پیلے ہوتے ہیں۔ تنوں اور ٹینڈوں پر بھی گہری لکیریں یا دھبے آ سکتے ہیں۔'),
@@ -176,12 +185,12 @@ const TREATMENTS = {
   cotton__leaf_curl_virus: guide('cotton', l('Cotton leaf curl disease', 'کپاس کی پتا مروڑ بیماری'), 'high', {
     symptoms: l('Leaves curl, veins thicken, and small leaf-like growths can occur on the underside. Plants infected young may be stunted.', 'پتے مڑتے اور رگیں موٹی ہوتی ہیں۔ نچلی طرف پتے جیسے چھوٹے ابھار بن سکتے ہیں۔ شروع میں متاثرہ پودا چھوٹا رہ سکتا ہے۔'),
     method: l('Check leaf undersides for whiteflies and record affected patches. Manage whiteflies using local scouting guidance. Controlling them can limit new infections.', 'پتوں کی نچلی سطح پر سفید مکھی دیکھیں اور متاثرہ حصے نوٹ کریں۔ مقامی نگرانی کی ہدایت کے مطابق سفید مکھی کا انتظام کریں تاکہ نئی بیماری کم ہو۔'),
-    organic: l('Preserve natural enemies of whiteflies. If monitoring indicates a need, ask about a locally registered neem-derived azadirachtin product labeled for whiteflies on cotton, and verify suitability for your organic program.', 'سفید مکھی کے قدرتی دشمنوں کو بچائیں۔ اگر نگرانی سے ضرورت ظاہر ہو تو کپاس کی سفید مکھی کے لیے نیم سے بنی مقامی منظور شدہ ایزاڈائریکٹن دوا کے بارے میں پوچھیں اور نامیاتی اصولوں سے مطابقت دیکھیں۔'),
-    spray: l('No spray cures infected plants. If extension recommends insecticide for whiteflies, ask about a locally registered option such as pyriproxyfen and rotate insecticide groups as directed.', 'اسپرے متاثرہ پودے کو ٹھیک نہیں کرتا۔ سفید مکھی کے لیے افسر دوا تجویز کرے تو پائری پراکسی فین جیسے مقامی منظور شدہ انتخاب کے بارے میں پوچھیں اور ہدایت کے مطابق دوا کے گروپ بدلیں۔'),
+    organic: l('Preserve natural enemies of whiteflies and avoid unnecessary broad-spectrum sprays. Check any product against your organic program and its local label.', 'سفید مکھی کے قدرتی دشمنوں کو بچائیں اور غیر ضروری وسیع اثر والے اسپرے سے گریز کریں۔ کسی بھی دوا کے لیے نامیاتی اصول اور مقامی لیبل چیک کریں۔'),
+    spray: l('A spray cannot cure infected plants. Ask district extension to check the whitefly count against its local action threshold and confirm any recommended product and its label.', 'اسپرے متاثرہ پودے کو ٹھیک نہیں کرتا۔ ضلعی محکمہ زراعت سے سفید مکھی کی تعداد کو مقامی حد کے مطابق چیک کروائیں اور تجویز کردہ دوا اور لیبل کی تصدیق کریں۔'),
     fertilizer: l('Keep nutrition balanced and avoid excess nitrogen, which encourages dense growth that favors whiteflies.', 'متوازن غذائیت رکھیں۔ اضافی نائٹروجن سے بچیں کیونکہ گھنی بڑھوتری سفید مکھی کے لیے موزوں ہو سکتی ہے۔'),
     prevention: l('Choose a locally tolerant cultivar and remove volunteer cotton and local weed hosts between crops.', 'مقامی متحمل قسم لگائیں اور فصلوں کے درمیان خود رو کپاس اور میزبان جڑی بوٹیاں ختم کریں۔'),
     care: l('Track new symptoms separately from old curled leaves. Consult extension early if young plants are affected.', 'نئی علامات کو پرانے مڑے پتوں سے الگ نوٹ کریں۔ کم عمر پودے متاثر ہوں تو جلد محکمہ زراعت سے مشورہ کریں۔'),
-    references: ['cottonResearch', 'whitefly', 'neem'],
+    references: ['cottonResearch', 'cottonPests', 'whitefly'],
   }),
   cotton__fusarium_wilt: guide('cotton', l('Fusarium wilt', 'کپاس کا فوزیریم مرجھاؤ'), 'high', {
     symptoms: l('Lower leaf edges yellow or die and plants wilt. A split lower stem or upper taproot may show brown internal tissue.', 'نچلے پتوں کے کنارے پیلے یا خشک ہو جاتے ہیں اور پودا مرجھاتا ہے۔ نچلا تنا یا اوپری جڑ چیرنے پر اندر بھورا پن ہو سکتا ہے۔'),

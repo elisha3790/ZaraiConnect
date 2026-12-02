@@ -48,6 +48,7 @@ async function createOrderFromBid(bid, listing) {
   });
   order.log('awaiting_payment', 'Bid accepted by farmer');
   await order.save();
+  broadcast(order); // the buyer's Orders tab updates live
   return order;
 }
 
@@ -55,10 +56,31 @@ async function pay(order, buyer, { method, payerAccount }) {
   if (String(order.buyer) !== String(buyer._id)) throw new HttpError(403, 'Not your order');
   if (order.status !== 'awaiting_payment') throw new HttpError(409, `Order is ${order.status}`);
 
-  const res = await gateway.collect({ amount: order.amount, method, payerAccount });
-  order.payment = { method, reference: res.reference, paidAt: new Date() };
-  order.log('funded', `PKR ${order.amount} held in escrow via ${method}`);
-  await order.save();
+  // Claim the order first, so a double tap or a retried request cannot collect the money twice.
+  const paidAt = new Date();
+  const claimed = await Order.findOneAndUpdate(
+    { _id: order._id, status: 'awaiting_payment' },
+    {
+      $set: { status: 'funded', payment: { method, paidAt } },
+      $push: { timeline: { status: 'funded', note: `PKR ${order.amount} held in escrow via ${method}`, at: paidAt } },
+    },
+    { returnDocument: 'after' }
+  );
+  if (!claimed) throw new HttpError(409, 'This order is already paid or was cancelled');
+
+  let res;
+  try {
+    res = await gateway.collect({ amount: order.amount, method, payerAccount });
+  } catch (err) {
+    await Order.updateOne(
+      { _id: order._id, status: 'funded', 'payment.reference': { $exists: false } },
+      { $set: { status: 'awaiting_payment' }, $unset: { payment: 1 }, $pop: { timeline: 1 } }
+    );
+    throw err;
+  }
+  claimed.payment.reference = res.reference;
+  await Order.updateOne({ _id: order._id }, { $set: { 'payment.reference': res.reference } });
+  order = claimed;
   await Transaction.create({ order: order._id, user: buyer._id, type: 'deposit', amount: order.amount, method, reference: res.reference });
 
   const c = cropName(order.crop);
@@ -242,11 +264,25 @@ async function confirmReceipt(order, buyer) {
 }
 
 async function cancelUnpaid(order, note) {
-  order.log('cancelled', note);
-  await order.save();
+  // Only cancel if the buyer has still not paid; the payment may have landed since the order was loaded.
+  const cancelled = await Order.findOneAndUpdate(
+    { _id: order._id, status: 'awaiting_payment' },
+    { $set: { status: 'cancelled' }, $push: { timeline: { status: 'cancelled', note, at: new Date() } } },
+    { returnDocument: 'after' }
+  );
+  if (!cancelled) return false;
   await Bid.updateOne({ _id: order.bid }, { status: 'rejected' });
-  await Listing.updateOne({ _id: order.listing }, { status: 'active', $unset: { acceptedBid: 1 } });
-  broadcast(order);
+  // Relist with fresh bid totals: the other bids were rejected when this one was accepted.
+  const pending = await Bid.find({ listing: order.listing, status: 'pending' }).select('pricePerUnit').lean();
+  await Listing.updateOne(
+    { _id: order.listing },
+    {
+      $set: { status: 'active', bidCount: pending.length, highestBid: Math.max(0, ...pending.map((b) => b.pricePerUnit)) },
+      $unset: { acceptedBid: 1 },
+    }
+  );
+  broadcast(cancelled);
+  return true;
 }
 
 /** Background job: auto-release, auto-resolve and expire orders whose deadlines passed. */
@@ -275,8 +311,7 @@ async function sweep(now = new Date()) {
 
   const unpaid = await Order.find({ status: 'awaiting_payment', createdAt: { $lte: new Date(now - hours(PAYMENT_WINDOW_HOURS)) } });
   for (const o of unpaid) {
-    await cancelUnpaid(o, `Buyer did not pay within ${PAYMENT_WINDOW_HOURS} hours`);
-    results.cancelled += 1;
+    if (await cancelUnpaid(o, `Buyer did not pay within ${PAYMENT_WINDOW_HOURS} hours`)) results.cancelled += 1;
   }
   return results;
 }
@@ -292,38 +327,6 @@ function stopSweeper() {
   timer = null;
 }
 
-// Admin: charge farmer or buyer PKR amount for a disputed/order.
-async function adminCharge(orderId, { chargeTo, chargeAmount }, by) {
-  const order = await Order.findById(orderId);
-  if (!order) throw new HttpError(404, 'Order not found');
-  if (chargeTo !== 'farmer' && chargeTo !== 'buyer') throw new HttpError(400, 'chargeTo must be farmer or buyer');
-  if (chargeAmount <= 0) throw new HttpError(400, 'chargeAmount must be positive');
-  if (by !== 'admin') throw new HttpError(403, 'Only admin can charge');
-
-  // If order already charged, don't re-charge
-  if (order.chargedTo) throw new HttpError(409, 'Order already charged');
-
-  // Execute charge
-  if (chargeTo === 'farmer') {
-    const farmer = await User.findById(order.farmer);
-    if (farmer) {
-      const p = await gateway.payout({ amount: chargeAmount, account: farmer?.payoutAccount });
-      await Transaction.create({ order: order._id, user: order.farmer, type: 'charge', amount: chargeAmount, method: farmer?.payoutAccount?.method, reference: p.reference });
-    }
-  } else {
-    const buyer = await User.findById(order.buyer);
-    if (buyer) {
-      const p = await gateway.payout({ amount: chargeAmount, account: { method: order.payment?.method } });
-      await Transaction.create({ order: order._id, user: order.buyer, type: 'charge', amount: chargeAmount, method: order.payment?.method, reference: p.reference });
-    }
-  }
-  order.chargedTo = by;
-  order.chargeAmount = chargeAmount;
-  await order.save();
-  broadcast(order);
-  return order;
-}
-
 module.exports = {
   createOrderFromBid,
   pay,
@@ -337,5 +340,4 @@ module.exports = {
   sweep,
   startSweeper,
   stopSweeper,
-  adminCharge,
 };

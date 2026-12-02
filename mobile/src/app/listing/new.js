@@ -3,18 +3,18 @@ import { Image, Pressable, ScrollView, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { api, toForm } from '../../api/client';
 import { useApp } from '../../context/AppContext';
-import { getPosition, pickImages } from '../../hooks';
-import { formatPKR, useI18n } from '../../i18n';
+import { pickImages } from '../../hooks';
+import { getMapPosition, hasListingPoint } from '../../data/listingLocations';
+import { formatPKR, pick, useI18n } from '../../i18n';
 import { radius } from '../../theme';
-import { Button, Card, Input, PageColumns, Row, Screen, Segmented, Select, Txt } from '../../components/ui';
+import { Button, Card, Input, PageColumns, Screen, Segmented, Select, Txt } from '../../components/ui';
 import PhotoSlot from '../../components/PhotoSlot';
-import RateRuler, { RulerVerdict } from '../../components/RateRuler';
 import { notify } from '../../dialogs';
 
 export default function NewListing() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const params = useLocalSearchParams();
-  const { user, cropOptions, districtOptions, districtName } = useApp();
+  const { user, cropOptions, districtOptions } = useApp();
   const [crop, setCrop] = useState(params.crop || 'wheat');
   const [grade, setGrade] = useState(params.grade || 'B');
   const [quantity, setQuantity] = useState(params.quantity || '');
@@ -22,17 +22,28 @@ export default function NewListing() {
   const [district, setDistrict] = useState(params.district || user?.district || 'attock');
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState([]);
-  const [gps, setGps] = useState(null);
+  const [gps, setGps] = useState({ lat: '', lng: '' });
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [gpsError, setGpsError] = useState(false);
   const [suggestion, setSuggestion] = useState(null);
+  const [checkingPrice, setCheckingPrice] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState({});
 
   async function suggest() {
+    if (checkingPrice) return;
+    setCheckingPrice(true);
     try {
-      const r = await api.post('/price/predict', { crop, grade, district, quantity: Number(quantity) || 100 });
+      const r = await api.post('/price/predict', { crop, grade, district, quantity: 1 });
+      if (!['reported_market', 'market_range'].includes(r.kind)) {
+        notify(t('priceUnavailable'), t('priceNoRecentQuote'));
+        return;
+      }
       setSuggestion(r);
     } catch (e) {
       notify(t('error'), e.message);
+    } finally {
+      setCheckingPrice(false);
     }
   }
 
@@ -42,39 +53,62 @@ export default function NewListing() {
   }
 
   async function publish() {
+    const lat = gps.lat.trim();
+    const lng = gps.lng.trim();
+    const number = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+    if ((lat || lng) && (!number.test(lat) || !number.test(lng)
+      || !hasListingPoint({ lat: Number(lat), lng: Number(lng) }))) {
+      setErrors({ lat: t('listingCoordinatesInvalid') });
+      return;
+    }
     setBusy(true);
     setErrors({});
     try {
-      const fields = { crop, grade, quantity, askingPrice: price, district, description, lat: gps?.lat, lng: gps?.lng };
+      const fields = { crop, grade, quantity, askingPrice: price, district, description, lat: lat || undefined, lng: lng || undefined };
       const r = await api.upload('/listings', toForm(fields, { images: photos }));
       notify('✓', t('listingCreated'));
       router.replace(`/listing/${r.listing.id}`);
     } catch (e) {
+      const shown = ['crop', 'grade', 'quantity', 'askingPrice', 'district', 'lat', 'lng'];
       if (e.details) setErrors(Object.fromEntries(e.details.map((d) => [d.field, d.message])));
-      else notify(t('error'), e.message);
+      // Errors for fields without an error slot (description, photos) would otherwise be invisible.
+      if (!e.details || e.details.some((d) => !shown.includes(d.field))) notify(t('error'), e.message);
     } finally {
       setBusy(false);
     }
   }
 
-  const priceNum = Number(price);
+  async function locatePickup() {
+    setGpsBusy(true);
+    setGpsError(false);
+    const point = await getMapPosition();
+    if (point && hasListingPoint(point)) {
+      setGps({ lat: String(point.lat), lng: String(point.lng) });
+      setErrors((current) => ({ ...current, lat: undefined, lng: undefined }));
+    } else {
+      setGpsError(true);
+    }
+    setGpsBusy(false);
+  }
+
+  const quote = suggestion?.input.crop === crop && suggestion.input.district === district ? suggestion : null;
   const attachments = (
     <>
-      <Card tone={suggestion ? 'default' : 'tint'} style={{ marginBottom: 16 }}>
-        {suggestion ? (
+      <Card tone={quote ? 'default' : 'tint'} style={{ marginBottom: 16 }}>
+        {quote ? (
           <View style={{ gap: 10 }}>
-            <RateRuler low={suggestion.low} high={suggestion.high} predicted={suggestion.predicted} value={priceNum > 0 ? priceNum : suggestion.predicted} valueLabel={t('rulerAsk')} animate={false} />
-            <Row between style={{ gap: 8 }}>
-              <RulerVerdict low={suggestion.low} high={suggestion.high} value={priceNum > 0 ? priceNum : suggestion.predicted} />
-              <Txt size={13} muted>{t('fairPrice')}: <Txt num weight="bold" size={15}>{formatPKR(suggestion.predicted)}</Txt></Txt>
-            </Row>
-            {suggestion.market_used && suggestion.market_used !== suggestion.input.district ? (
-              <Txt size={13} muted>{t('priceMarketFallback', { market: districtName(suggestion.market_used), district: districtName(suggestion.input.district) })}</Txt>
+            <Txt weight="bold">{t('priceReportedMarket')}</Txt>
+            <Txt size={13} muted>{pick(quote.commodity, lang)} · {pick(quote.market, lang)} · {quote.date}</Txt>
+            {quote.pricePerMaund !== null ? <Txt>{formatPKR(quote.pricePerMaund)} · {t('perMaund')}</Txt> : null}
+            {quote.low !== null && quote.high !== null ? (
+              <Txt size={13} muted>{t('priceReportedRange', { low: quote.low, high: quote.high })}</Txt>
             ) : null}
-            <Button small variant="tonal" icon="check" title={t('useThisPrice')} onPress={() => setPrice(String(suggestion.predicted))} style={{ alignSelf: 'flex-start' }} />
+            {quote.pricePerMaund !== null ? (
+              <Button small variant="tonal" icon="check" title={t('useThisPrice')} onPress={() => setPrice(String(quote.pricePerMaund))} style={{ alignSelf: 'flex-start' }} />
+            ) : null}
           </View>
         ) : (
-          <Button small icon="chart-line" title={t('suggestPrice')} variant="secondary" onPress={suggest} style={{ alignSelf: 'flex-start' }} />
+          <Button small icon="chart-line" title={t('suggestPrice')} variant="secondary" onPress={suggest} loading={checkingPrice} style={{ alignSelf: 'flex-start' }} />
         )}
       </Card>
       <Card>
@@ -107,9 +141,13 @@ export default function NewListing() {
           <Input label={t('quantity')} value={String(quantity)} onChangeText={setQuantity} keyboardType="numeric" error={errors.quantity} />
           <Input label={t('askingPrice')} value={String(price)} onChangeText={setPrice} keyboardType="numeric" error={errors.askingPrice} prefix={t('rs')} />
           <Select label={t('district')} value={district} options={districtOptions} onChange={(d) => { setDistrict(d); setSuggestion(null); }} error={errors.district} />
-          <Row style={{ marginBottom: 16 }}>
-            <Button small variant={gps ? 'tonal' : 'secondary'} icon={gps ? 'check' : 'crosshairs-gps'} title={gps ? t('locationSet') : t('useMyLocation')} onPress={async () => setGps(await getPosition())} />
-          </Row>
+          <Txt weight="bold">{t('listingPickupLocation')}</Txt>
+          <Txt muted size={13} style={{ marginBottom: 8 }}>{t('listingPickupHelp')}</Txt>
+          <Button small variant="secondary" icon="crosshairs-gps" title={t('useMyLocation')} onPress={locatePickup}
+            loading={gpsBusy} disabled={gpsBusy} style={{ alignSelf: 'flex-start', marginBottom: 8 }} />
+          {gpsError ? <Txt muted size={13}>{t('listingGpsUnavailable')}</Txt> : null}
+          <Input label={t('listingLatitude')} value={gps.lat} onChangeText={(lat) => setGps((point) => ({ ...point, lat }))} error={errors.lat} />
+          <Input label={t('listingLongitude')} value={gps.lng} onChangeText={(lng) => setGps((point) => ({ ...point, lng }))} error={errors.lng} />
           <Input label={t('description')} value={description} onChangeText={setDescription} multiline />
         </Card>
       </PageColumns>

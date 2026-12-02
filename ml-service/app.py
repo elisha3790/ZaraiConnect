@@ -8,8 +8,10 @@ from datetime import date
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
+from PIL import Image
+from starlette.concurrency import run_in_threadpool
 
-from zarai_ml.disease import CropNotSupported, DiseaseModel
+from zarai_ml.disease import CropNotSupported, DiseaseModel, InvalidImage, UncertainResult, ValidationUnavailable
 from zarai_ml.price import PriceModel
 
 app = FastAPI(title="ZaraiConnect ML service", version="1.0")
@@ -45,18 +47,24 @@ def reload_models():
 @app.post("/predict/disease")
 async def predict_disease(file: UploadFile = File(...), crop: str | None = Form(None)):
     if not disease_model.ready:
-        raise HTTPException(503, "Disease model not trained yet. Run training/train_disease.py first.")
-    data = await file.read()
+        raise HTTPException(503, "Disease model is currently unavailable")
+    data = await file.read(MAX_IMAGE_BYTES + 1)
     if not data:
         raise HTTPException(400, "Empty image")
     if len(data) > MAX_IMAGE_BYTES:
         raise HTTPException(413, "Image too large")
     try:
-        return disease_model.predict(data, crop=crop)
-    except CropNotSupported as e:
-        raise HTTPException(422, f"Disease detection for '{e.args[0]}' is not available yet: the model has no trained classes for it.")
-    except OSError:
-        raise HTTPException(400, "Could not read the image")
+        return await run_in_threadpool(disease_model.predict, data, crop=crop)
+    except CropNotSupported:
+        raise HTTPException(422, "Unsupported Crop: This crop is not currently supported by our disease detection model.")
+    except InvalidImage as e:
+        raise HTTPException(422, f"Invalid Image: {e}")
+    except UncertainResult as e:
+        raise HTTPException(422, f"Uncertain Result: {e}")
+    except ValidationUnavailable:
+        raise HTTPException(503, "The crop photo validator is temporarily unavailable. Try again shortly.")
+    except (OSError, Image.DecompressionBombError, SyntaxError):
+        raise HTTPException(400, "Could not read the image. Upload a valid JPEG, PNG or WebP photo.")
 
 
 @app.post("/predict/price")

@@ -8,19 +8,27 @@ const { cropById, districtById, GRADES } = require('../data/crops');
 const ml = require('../services/mlClient');
 const { notify } = require('../services/notify');
 const { emitToListing, emitToUser } = require('../socket');
+const { mapPoint, savedPoint } = require('../data/listingLocations');
 
-const FARMER_FIELDS = 'name username email district createdAt';
+// Contact details (email, phone) are shared only after a bid is accepted.
+const FARMER_FIELDS = 'name username district createdAt';
+const MAP_PAGE_SIZE = 200;
+const MAP_FARMER = { $lookup: {
+  from: 'users', localField: 'farmer', foreignField: '_id', as: 'farmer',
+  pipeline: [{ $project: { name: 1, district: 1 } }],
+} };
 
 function serialize(listing, viewer) {
   const l = listing.toObject ? listing.toObject() : listing;
   const crop = cropById[l.crop];
+  const point = savedPoint(l.location);
   return {
     ...l,
     id: l._id,
     cropName: crop ? { en: crop.en, ur: crop.ur } : { en: l.crop, ur: l.crop },
     districtName: districtById[l.district] ? { en: districtById[l.district].en, ur: districtById[l.district].ur } : null,
-    lat: l.location?.coordinates?.[1],
-    lng: l.location?.coordinates?.[0],
+    lat: point?.lat,
+    lng: point?.lng,
     isOwner: viewer ? String(l.farmer?._id || l.farmer) === String(viewer._id) : false,
   };
 }
@@ -37,15 +45,28 @@ async function attachAiPrice(listing) {
   return listing;
 }
 
+const coordinate = (limit) => z.preprocess((value) => {
+  if (typeof value !== 'string') return value;
+  const text = value.trim();
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : value;
+}, z.number().min(-limit).max(limit)).optional();
+
+const pointFields = { lat: coordinate(90), lng: coordinate(180) };
+const pointError = {
+  path: ['lat'],
+  message: 'Enter both latitude and longitude for a real pickup location, or leave both blank',
+};
+const pairedPoint = ({ lat, lng }) => (lat === undefined && lng === undefined)
+  || (lat !== undefined && lng !== undefined && (lat !== 0 || lng !== 0));
+
 const listingFields = {
   crop: z.string().refine((c) => cropById[c], 'Unknown crop'),
   grade: z.enum(GRADES).default('B'),
-  quantity: z.coerce.number().positive('Quantity must be more than 0'),
-  askingPrice: z.coerce.number().positive('Price must be more than 0'),
+  quantity: z.coerce.number().min(1, 'Quantity must be at least 1 maund'),
+  askingPrice: z.coerce.number().min(1, 'Price must be at least PKR 1'),
   description: z.string().max(1000).default(''),
   district: z.string().refine((d) => districtById[d], 'Unknown district'),
-  lat: z.coerce.number().min(-90).max(90).optional(),
-  lng: z.coerce.number().min(-180).max(180).optional(),
+  ...pointFields,
 };
 
 // ---- Browse --------------------------------------------------------------------------------
@@ -80,34 +101,55 @@ router.get('/', requireAuth, async (req, res) => {
   res.json({ items: items.map((l) => serialize(l, req.user)), total, page: q.page, pages: Math.ceil(total / q.limit) });
 });
 
-// Map discovery: active listings within a radius, nearest first (MongoDB $geoNear on a 2dsphere index).
+// Keep the radius search as the API default. The full map can also browse all active locations.
 router.get('/nearby', requireAuth, async (req, res) => {
   const q = validate(
     z.object({
-      lat: z.coerce.number().min(-90).max(90),
-      lng: z.coerce.number().min(-180).max(180),
+      ...pointFields,
+      scope: z.enum(['nearby', 'all']).default('nearby'),
+      page: z.coerce.number().int().min(1).max(100000).default(1),
       radiusKm: z.coerce.number().min(1).max(1000).default(100),
       crop: z.string().optional(),
-    }),
+    }).refine((input) => input.scope === 'all' || (input.lat !== undefined && input.lng !== undefined),
+      { path: ['lat'], message: 'Nearby search requires latitude and longitude' }),
     req.query
   );
   const query = { status: 'active' };
   if (q.crop) query.crop = q.crop;
-  const items = await Listing.aggregate([
+  const stages = q.scope === 'all' ? [{ $match: query }, { $sort: { _id: 1 } }] : [
     {
       $geoNear: {
         near: { type: 'Point', coordinates: [q.lng, q.lat] },
         distanceField: 'distanceMeters',
         maxDistance: q.radiusKm * 1000,
         query,
+        key: 'location',
         spherical: true,
       },
     },
-    { $limit: 200 },
-    { $lookup: { from: 'users', localField: 'farmer', foreignField: '_id', as: 'farmer', pipeline: [{ $project: { name: 1, district: 1 } }] } },
-    { $unwind: '$farmer' },
+    { $sort: { distanceMeters: 1, _id: 1 } },
+  ];
+  const rows = await Listing.aggregate([
+    ...stages,
+    { $skip: (q.page - 1) * MAP_PAGE_SIZE },
+    { $limit: MAP_PAGE_SIZE + 1 },
+    MAP_FARMER,
+    { $set: { farmer: { $first: '$farmer' } } },
   ]);
-  res.json({ items: items.map((l) => ({ ...serialize(l, req.user), distanceKm: Math.round(l.distanceMeters / 100) / 10 })) });
+  const items = rows.slice(0, MAP_PAGE_SIZE).flatMap((l) => {
+    const point = mapPoint(l);
+    if (q.scope === 'nearby' && !point) return [];
+    const farmer = l.farmer && { _id: l.farmer._id, name: l.farmer.name, district: l.farmer.district };
+    return [{
+      ...serialize({ ...l, farmer }, req.user),
+      location: point ? l.location : undefined,
+      lat: point?.lat ?? null,
+      lng: point?.lng ?? null,
+      locationAvailable: Boolean(point),
+      ...(point && Number.isFinite(l.distanceMeters) ? { distanceKm: Math.round(l.distanceMeters / 100) / 10 } : {}),
+    }];
+  });
+  res.json({ items, hasMore: rows.length > MAP_PAGE_SIZE });
 });
 
 router.get('/mine', requireAuth, requireRole('farmer'), async (req, res) => {
@@ -132,13 +174,11 @@ router.post('/', requireAuth, requireRole('farmer'), images.array('images', 6), 
 });
 
 async function createListing(user, input, photos = [], id) {
-  const body = validate(z.object(listingFields), input);
+  const body = validate(z.object(listingFields).refine(pairedPoint, pointError), input);
   if (id) {
     const existing = await Listing.findOne({ _id: id, farmer: user._id });
     if (existing) return existing;
   }
-  const d = districtById[body.district];
-  const hasGps = Number.isFinite(body.lat) && Number.isFinite(body.lng);
   const listing = new Listing({
     ...(id ? { _id: id } : {}),
     farmer: user._id,
@@ -150,7 +190,7 @@ async function createListing(user, input, photos = [], id) {
     description: body.description,
     district: body.district,
     images: photos,
-    location: { type: 'Point', coordinates: hasGps ? [body.lng, body.lat] : [d.lng, d.lat] },
+    ...(body.lat === undefined ? {} : { location: { type: 'Point', coordinates: [body.lng, body.lat] }, locationSource: 'seller' }),
   });
   await attachAiPrice(listing);
   try {

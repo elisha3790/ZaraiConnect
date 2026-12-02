@@ -20,8 +20,8 @@ function serializeBid(b, viewer) {
 router.post('/listings/:id/bids', requireAuth, requireRole('buyer'), async (req, res) => {
   const body = validate(
     z.object({
-      pricePerUnit: z.coerce.number().positive('Enter your price per maund'),
-      quantity: z.coerce.number().positive().optional(),
+      pricePerUnit: z.coerce.number().min(1, 'Enter your price per maund (at least PKR 1)'),
+      quantity: z.coerce.number().min(1, 'Quantity must be at least 1 maund').optional(),
       message: z.string().max(500).optional(),
     }),
     req.body
@@ -97,8 +97,13 @@ router.post('/bids/:id/accept', requireAuth, requireRole('farmer'), async (req, 
   );
   if (!claimed) throw new HttpError(409, 'This listing has already been sold or closed');
 
+  // The buyer may have withdrawn the bid a moment ago; accept it only if it is still pending.
+  const accepted = await Bid.updateOne({ _id: bid._id, status: 'pending' }, { $set: { status: 'accepted' } });
+  if (!accepted.modifiedCount) {
+    await Listing.updateOne({ _id: listing._id, acceptedBid: bid._id }, { $set: { status: 'active' }, $unset: { acceptedBid: 1 } });
+    throw new HttpError(409, 'This bid was withdrawn. Refresh to see the current bids.');
+  }
   bid.status = 'accepted';
-  await bid.save();
   const losers = await Bid.find({ listing: listing._id, status: 'pending' });
   await Bid.updateMany({ listing: listing._id, status: 'pending' }, { status: 'rejected' });
 
@@ -136,6 +141,7 @@ router.post('/bids/:id/reject', requireAuth, requireRole('farmer'), async (req, 
   await bid.save();
   const top = await Bid.findOne({ listing: listing._id, status: 'pending' }).sort({ pricePerUnit: -1 });
   listing.highestBid = top?.pricePerUnit || 0;
+  listing.bidCount = await Bid.countDocuments({ listing: listing._id, status: { $in: ['pending', 'accepted'] } });
   await listing.save();
   emitToUser(bid.buyer, 'bid:updated', { id: String(bid._id), status: 'rejected' });
   await notify(bid.buyer, 'bid_rejected', {

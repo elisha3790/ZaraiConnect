@@ -6,7 +6,12 @@ const { initSocket } = require('./socket');
 const escrow = require('./services/escrow');
 const { seed } = require('./seed');
 
+const mailer = require('./services/mailer');
+
 async function main() {
+  if (config.env === 'production' && (!config.jwtSecret || config.jwtSecret === 'dev-only-change-me')) {
+    throw new Error('JWT_SECRET must be set to a long random string in production');
+  }
   await db.connect();
   if (!config.mongoUri || process.env.SEED === 'true') await seed();
 
@@ -17,6 +22,11 @@ async function main() {
   server.listen(config.port, '0.0.0.0', () => {
     console.log(`[api] ZaraiConnect API listening on http://localhost:${config.port}`);
     console.log(`[api] ML service: ${config.mlServiceUrl}`);
+    mailer.verifyConnection().then((r) => {
+      if (r.provider === 'console') console.log('[mail] No email provider configured - verification codes are printed here (development only)');
+      else if (r.ok) console.log(`[mail] Email provider: ${r.provider}`);
+      else console.error(`[mail] ${r.provider} login failed: ${r.error}. Check SMTP_USER / SMTP_PASS (use a Gmail App Password).`);
+    });
   });
 
   const shutdown = async () => {
