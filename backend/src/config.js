@@ -31,6 +31,14 @@ module.exports = {
     resendKey: (env.RESEND_API_KEY || '').trim(),
   },
 
+  // "Continue with Google" (OAuth web client from Google Cloud Console). Empty = button hidden.
+  googleOAuth: {
+    clientId: (env.GOOGLE_CLIENT_ID || '').trim(),
+    clientSecret: (env.GOOGLE_CLIENT_SECRET || '').trim(),
+    // Expo Go returns to exp:// links. Allowed by default so phones can use Google sign-in during demos.
+    allowExpoGo: env.GOOGLE_ALLOW_EXPO_GO !== 'false',
+  },
+
   otp: {
     length: 6,
     ttlMinutes: Number(env.OTP_TTL_MINUTES || 10),

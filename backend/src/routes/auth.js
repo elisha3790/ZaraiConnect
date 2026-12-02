@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const { z } = require('zod');
-const { User, EmailCode } = require('../models');
+const { User, EmailCode, LoginTicket } = require('../models');
 const { signToken, requireAuth } = require('../middleware/auth');
 const { HttpError, validate, normalizePhone } = require('../utils/http');
 const { districtById } = require('../data/crops');
@@ -9,6 +9,9 @@ const bcrypt = require('bcryptjs');
 const { rateLimit } = require('express-rate-limit');
 const config = require('../config');
 const codes = require('../services/emailCodes');
+const google = require('../services/googleAuth');
+const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 
 const usernameField = z
   .string()
@@ -200,6 +203,133 @@ router.post('/password/change', requireAuth, checkLimiter, async (req, res) => {
   await user.setPassword(body.newPassword);
   await user.save();
   res.json({ ok: true });
+});
+
+// ---- Continue with Google ------------------------------------------------------------------------
+
+const TICKET_MINUTES = 15;
+const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
+const PRIVATE_HOST = /^(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
+
+/**
+ * Where the browser may be sent back after Google. Only the app itself: the web app's origin
+ * (CORS_ORIGIN), the installed app's scheme, Expo Go, or local addresses during development.
+ * Anything else is refused so a sign-in ticket can never be delivered to someone else's site.
+ */
+function allowedRedirect(raw) {
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol === 'zaraiconnect:') return true;
+  if (url.protocol === 'exp:' || url.protocol === 'exps:') return config.googleOAuth.allowExpoGo;
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+  if (config.corsOrigins.includes(url.origin)) return true;
+  return config.env !== 'production' && PRIVATE_HOST.test(url.hostname);
+}
+
+function backTo(redirect, params) {
+  const url = new URL(redirect);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  return url.toString();
+}
+
+router.get('/google/config', (_req, res) => res.json({ enabled: google.enabled() }));
+
+router.get('/google/start', sendLimiter, (req, res) => {
+  if (!google.enabled()) throw new HttpError(503, 'Google sign-in is not set up on this server');
+  const redirect = String(req.query.redirect || '');
+  if (!allowedRedirect(redirect)) throw new HttpError(400, 'This app address is not allowed to use Google sign-in');
+  const callback = google.callbackUrl(req);
+  const state = jwt.sign({ purpose: 'google', redirect, callback }, config.jwtSecret, { expiresIn: '10m' });
+  res.redirect(google.authorizationUrl(state, callback));
+});
+
+router.get('/google/callback', async (req, res) => {
+  let state;
+  try {
+    state = jwt.verify(String(req.query.state || ''), config.jwtSecret);
+    if (state.purpose !== 'google' || !allowedRedirect(state.redirect)) throw new Error('bad state');
+  } catch {
+    throw new HttpError(400, 'Google sign-in link expired. Go back to the app and try again.');
+  }
+  if (req.query.error || !req.query.code) {
+    return res.redirect(backTo(state.redirect, { googleError: req.query.error === 'access_denied' ? 'cancelled' : 'failed' }));
+  }
+  try {
+    const identity = await google.identityFromCode(String(req.query.code), state.callback);
+    const ticket = crypto.randomBytes(32).toString('base64url');
+    await LoginTicket.create({
+      ...identity,
+      tokenHash: sha256(ticket),
+      expiresAt: new Date(Date.now() + TICKET_MINUTES * 60 * 1000),
+    });
+    res.redirect(backTo(state.redirect, { ticket }));
+  } catch (err) {
+    console.error('[google] callback failed:', err.message);
+    res.redirect(backTo(state.redirect, { googleError: 'failed' }));
+  }
+});
+
+async function liveTicket(ticket) {
+  const found = await LoginTicket.findOne({ tokenHash: sha256(ticket), expiresAt: { $gt: new Date() } });
+  if (!found) throw new HttpError(400, 'Google sign-in expired. Please try again.');
+  return found;
+}
+
+const ticketField = z.string().min(20).max(200);
+
+/* Swap a Google ticket for a session. New Google users are asked for their profile first. */
+router.post('/google/exchange', checkLimiter, async (req, res) => {
+  const { ticket } = validate(z.object({ ticket: ticketField }), req.body);
+  const found = await liveTicket(ticket);
+  const user = await User.findOne({ googleId: found.googleId }).select('+googleId')
+    || await User.findOne({ email: found.email }).select('+googleId');
+  if (!user) return res.json({ needsProfile: true, email: found.email, name: found.name });
+  if (user.googleId && user.googleId !== found.googleId) {
+    throw new HttpError(409, 'This email is linked to a different Google account');
+  }
+  if (user.isBlocked) throw new HttpError(403, 'This account is blocked');
+
+  const used = await LoginTicket.deleteOne({ _id: found._id });
+  if (!used.deletedCount) throw new HttpError(400, 'Google sign-in expired. Please try again.');
+  // Google has verified the address, so an existing email/password account is linked to it.
+  const now = new Date();
+  await User.updateOne({ _id: user._id }, { $set: { googleId: found.googleId, emailVerifiedAt: user.emailVerifiedAt || now, lastLoginAt: now } });
+  user.emailVerifiedAt ??= now;
+  res.json(session(user));
+});
+
+/* First Google sign-in: create the account with the chosen username, role and district. */
+router.post('/google/complete', checkLimiter, async (req, res) => {
+  const body = validate(z.object({ ticket: ticketField, profile }), req.body);
+  const found = await liveTicket(body.ticket);
+  await assertAvailable({ email: found.email, username: body.profile.username, phone: body.profile.phone });
+  const { lat, lng, ...fields } = body.profile;
+  let user;
+  try {
+    user = await User.create({
+      ...fields,
+      email: found.email,
+      googleId: found.googleId,
+      // Random password: the account signs in with Google, or sets a password via "Forgot password?".
+      passwordHash: await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10),
+      emailVerifiedAt: new Date(),
+      language: fields.language || 'ur',
+      location: pointFor(fields.district, lat, lng),
+      lastLoginAt: new Date(),
+    });
+  } catch (err) {
+    if (err.code === 11000) {
+      const field = Object.keys(err.keyPattern || {})[0] || 'email';
+      throw new HttpError(409, `This ${field} is already registered`, [{ field, message: `This ${field} is already registered` }]);
+    }
+    throw err;
+  }
+  await LoginTicket.deleteOne({ _id: found._id });
+  res.status(201).json({ ...session(user), isNew: true });
 });
 
 router.get('/me', requireAuth, (req, res) => res.json({ user: req.user.toPublic() }));

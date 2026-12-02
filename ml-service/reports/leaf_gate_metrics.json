@@ -1,0 +1,107 @@
+{
+  "model_sha256": "44a61b6cd84aa45c50c97f2ab95870ed6e7779b052130778ed65c0b7e26817eb",
+  "classes": [
+    "cotton",
+    "maize",
+    "nonleaf",
+    "other_leaf",
+    "rice",
+    "wheat"
+  ],
+  "thresholds": {
+    "cotton": 0.87,
+    "maize": 0.6,
+    "nonleaf": 0.5,
+    "other_leaf": 0.5,
+    "rice": 0.84,
+    "wheat": 0.6773
+  },
+  "min_focus": 0.10424339026212692,
+  "fit_counts": {
+    "other_leaf": 45,
+    "maize": 106,
+    "rice": 152,
+    "cotton": 102,
+    "nonleaf": 84,
+    "wheat": 56
+  },
+  "heldout": {
+    "fresh/cotton": {
+      "outcomes": {
+        "classified": 22,
+        "uncertain_crop": 10,
+        "unsupported_crop": 1,
+        "uncertain_disease": 3
+      },
+      "classified_correct": 22
+    },
+    "fresh/maize": {
+      "outcomes": {
+        "classified": 12,
+        "uncertain_crop": 2
+      },
+      "classified_correct": 12
+    },
+    "fresh/nonleaf": {
+      "outcomes": {
+        "nonleaf": 15
+      },
+      "classified_correct": 0
+    },
+    "fresh/other_leaf": {
+      "outcomes": {
+        "uncertain_crop": 22,
+        "unsupported_crop": 12,
+        "nonleaf": 1,
+        "uncertain_disease": 3
+      },
+      "classified_correct": 0
+    },
+    "test/cotton": {
+      "outcomes": {
+        "classified": 15,
+        "uncertain_crop": 14,
+        "unsupported_crop": 1
+      },
+      "classified_correct": 15
+    },
+    "test/maize": {
+      "outcomes": {
+        "classified": 28,
+        "uncertain_disease": 13,
+        "uncertain_crop": 3
+      },
+      "classified_correct": 24
+    },
+    "test/nonleaf": {
+      "outcomes": {
+        "nonleaf": 54,
+        "uncertain_crop": 2
+      },
+      "classified_correct": 0
+    },
+    "test/other_leaf": {
+      "outcomes": {
+        "uncertain_crop": 5,
+        "unsupported_crop": 17
+      },
+      "classified_correct": 0
+    },
+    "test/rice": {
+      "outcomes": {
+        "uncertain_crop": 31,
+        "classified": 31,
+        "uncertain_disease": 28
+      },
+      "classified_correct": 31
+    },
+    "test/wheat": {
+      "outcomes": {
+        "classified": 12,
+        "uncertain_crop": 7,
+        "uncertain_disease": 5
+      },
+      "classified_correct": 12
+    }
+  }
+}

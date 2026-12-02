@@ -67,6 +67,7 @@ function RootNavigator() {
         {loggedIn && wide && desktopOpen ? <Sidebar /> : null}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Stack screenOptions={header}>
+            <Stack.Screen name="auth" options={{ headerShown: false }} />
             <Stack.Protected guard={!loggedIn}>
               <Stack.Screen name="welcome" options={{ headerShown: false }} />
               <Stack.Screen name="login" options={{ title: '' }} />

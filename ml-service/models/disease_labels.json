@@ -9,10 +9,17 @@
     "maize__northern_leaf_blight",
     "rice__bacterial_leaf_blight",
     "rice__brown_spot",
-    "rice__leaf_blast"
+    "rice__healthy",
+    "rice__leaf_blast",
+    "wheat__brown_rust",
+    "wheat__healthy",
+    "wheat__septoria",
+    "wheat__yellow_rust"
   ],
-  "test_accuracy": 0.9183,
-  "trained_on": "2026-11-29T23:13:02",
-  "train_images": 2151,
-  "architecture": "MobileNetV2 (ImageNet) transfer learning"
+  "test_accuracy": 0.8902,
+  "trained_on": "2026-12-02T20:47:29",
+  "train_images": 5763,
+  "val_images": 1263,
+  "test_images": 1230,
+  "architecture": "MobileNetV2 (ImageNet) transfer learning, frozen base + trained head (fine-tuning trials did not beat it on validation)"
 }

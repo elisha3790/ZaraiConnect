@@ -80,6 +80,24 @@ def test_price_model_metadata(client):
     assert info["split"] == "random"
 
 
+class FakeGate:
+    """Stand-in leaf check: `crop_scores` are the per-crop probabilities it reports for every view."""
+
+    classes = ("cotton", "maize", "nonleaf", "other_leaf", "rice", "wheat")
+    min_focus = 0
+
+    def __init__(self, verdict="maize", **crop_scores):
+        self.verdict = verdict
+        self.crop_scores = crop_scores
+
+    def assess(self, _views):
+        return self.verdict
+
+    def scores(self, views):
+        row = np.array([self.crop_scores.get(name, 0.0) for name in self.classes], dtype=float)
+        return np.tile(row / row.sum(), (len(views), 1))
+
+
 def test_disease_inference_pipeline(tmp_path):
     tf = pytest.importorskip("tensorflow")
     labels = ["maize__common_rust", "maize__healthy", "wheat__brown_rust", "wheat__healthy"]
@@ -98,24 +116,38 @@ def test_disease_inference_pipeline(tmp_path):
     assert dm.ready
     with pytest.raises(ValidationUnavailable):
         dm.predict(jpeg_bytes())
-    gate = SimpleNamespace(min_focus=0, assess=lambda _: "maize")
+    gate = FakeGate("maize", maize=0.9, wheat=0.1)
     dm._state = (*dm._state[:3], gate)
+
+    # No crop chosen: the strict leaf check names the crop; scores are within that crop's classes.
     out = dm.predict(jpeg_bytes())
     assert out["label"] == "maize__common_rust"
+    assert out["confidence"] == pytest.approx(0.75 / 0.9, abs=1e-4)
     assert out["raw_confidence"] == pytest.approx(0.75)
     assert out["validation"] == {"method": "leaf-gate-v1", "crop": "maize"}
     assert abs(sum(t["confidence"] for t in dm.predict(jpeg_bytes(), top_k=4)["top"]) - 1) < 1e-3
     assert all(t["label"].startswith("maize__") for t in out["top"])
     assert out["stability"] == {
-        "views": 3, "matched": 3, "min_raw_score": 0.75, "required_score": 0.6, "passed": True,
+        "views": 3, "matched": 3, "score": out["confidence"], "required_score": 0.6, "passed": True,
     }
     assert out["healthy_class_supported"] is True
-    # Neither the crop selector nor a stable result from another crop can force a match.
+
+    # Farmer chose maize and the leaf check agrees enough: same answer.
+    assert dm.predict(jpeg_bytes(), crop="maize")["label"] == "maize__common_rust"
+    # Farmer chose wheat but the leaf check sees no wheat: refused.
     with pytest.raises(UncertainResult, match="identify the crop"):
         dm.predict(jpeg_bytes(), crop="wheat")
-    gate.assess = lambda _: "wheat"
-    with pytest.raises(UncertainResult, match="identify the disease"):
+    # Even if the leaf check is fooled, a leaf the model reads as maize cannot get a wheat diagnosis.
+    dm._state = (*dm._state[:3], FakeGate("wheat", wheat=0.9, maize=0.1))
+    with pytest.raises(UncertainResult, match="identify the crop"):
         dm.predict(jpeg_bytes(), crop="wheat")
+    # Photos the leaf check reads as non-crop are stopped before any diagnosis.
+    dm._state = (*dm._state[:3], FakeGate(maize=0.5, nonleaf=0.5))
+    with pytest.raises(InvalidImage):
+        dm.predict(jpeg_bytes(), crop="maize")
+    dm._state = (*dm._state[:3], FakeGate(maize=0.5, other_leaf=0.5))
+    with pytest.raises(CropNotSupported):
+        dm.predict(jpeg_bytes(), crop="maize")
 
     # A crop the model has no classes for must not fall back to other crops' diseases.
     with pytest.raises(CropNotSupported):
@@ -130,10 +162,10 @@ def test_unclear_or_unsupported_leaf_never_reaches_disease_head(monkeypatch, ver
         raise AssertionError("Disease head called before image passed validation")
 
     dm = DiseaseModel()
-    gate = SimpleNamespace(min_focus=0, assess=lambda _: verdict)
+    gate = FakeGate(verdict)
     monkeypatch.setattr(dm, "_state", (must_not_run, ("maize__common_rust",), {}, gate))
     with pytest.raises(exception):
-        dm.predict(jpeg_bytes(), crop="maize")
+        dm.predict(jpeg_bytes())
 
 
 def test_preprocess_shape():
@@ -170,6 +202,17 @@ def test_real_artifact_rejects_unusable_uploads_and_unsupported_crops(client):
     unsupported = client.post("/predict/disease", data={"crop": "potato"},
                               files={"file": ("leaf.jpg", jpeg_bytes(), "image/jpeg")})
     assert unsupported.status_code == 422
+
+
+@pytest.mark.skipif(not service.disease_model.ready, reason="disease model not trained")
+def test_real_artifact_labels_have_treatments_and_cover_all_crops():
+    # labels.json is the canonical class list the backend checks against its treatment guides.
+    canonical = json.loads((Path(service.__file__).parent / "labels.json").read_text(encoding="utf-8"))
+    known = {label for key, values in canonical.items() if not key.startswith("_") for label in values}
+    labels = service.disease_model.info()["labels"]
+    assert set(labels) <= known
+    assert {label.split("__")[0] for label in labels} == {"wheat", "rice", "maize", "cotton"}
+    assert all(f"{crop}__healthy" in labels for crop in ("wheat", "rice", "maize", "cotton"))
 
 
 @pytest.mark.parametrize("shade,line", [(4, 13), (251, 243)])

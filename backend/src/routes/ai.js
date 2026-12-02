@@ -21,13 +21,15 @@ const MAIZE_SIGNS = {
 };
 const score = z.number().min(0).max(1);
 const classifierOutput = z.object({
-  label: z.string(), raw_confidence: score, model: z.string().min(1),
-  top: z.array(z.object({ label: z.string(), raw_confidence: score })).min(1).max(3),
+  // confidence: average score among the chosen crop's classes (what the decision used);
+  // raw_confidence: the untouched photo's score across all classes (kept for reference).
+  label: z.string(), confidence: score, raw_confidence: score, model: z.string().min(1),
+  top: z.array(z.object({ label: z.string(), confidence: score, raw_confidence: score })).min(1).max(3),
   validation: z.object({ method: z.literal('leaf-gate-v1'), crop: z.string().min(1) }),
   healthy_class_supported: z.boolean().optional(),
   stability: z.object({
-    views: z.literal(3), matched: z.literal(3),
-    min_raw_score: score, required_score: score, passed: z.literal(true),
+    views: z.literal(3), matched: z.number().int().min(2).max(3),
+    score, required_score: score, passed: z.literal(true),
   }),
 });
 
@@ -97,17 +99,16 @@ router.post('/disease/detect', requireAuth, scanUpload, async (req, res) => {
     const detectedCrop = prediction?.validation.crop;
     if (!prediction || prediction.top[0].label !== prediction.label
         || (crop && detectedCrop !== crop)
-        || prediction.raw_confidence !== prediction.top[0].raw_confidence
+        || prediction.confidence !== prediction.top[0].confidence
         || new Set(prediction.top.map((item) => item.label)).size !== prediction.top.length
-        || prediction.top.some(({ label, raw_confidence }, i, all) => !Object.hasOwn(TREATMENTS, label)
-          || TREATMENTS[label].crop !== detectedCrop || (i > 0 && raw_confidence > all[i - 1].raw_confidence))) {
+        || prediction.top.some(({ label }, i, all) => !Object.hasOwn(TREATMENTS, label)
+          || TREATMENTS[label].crop !== detectedCrop || (i > 0 && all[i].confidence > all[i - 1].confidence))) {
       throw new HttpError(502, 'The disease model returned an invalid result. Try again shortly.');
     }
 
-    const { label, raw_confidence: confidence, model, stability } = prediction;
+    const { label, confidence, model, stability } = prediction;
     const minimum = TREATMENTS[label].healthy ? 0.8 : MIN_MODEL_SCORE;
-    if (stability.min_raw_score > confidence || stability.min_raw_score < minimum
-        || stability.required_score !== minimum) {
+    if (stability.score !== confidence || stability.score < minimum || stability.required_score !== minimum) {
       throw new HttpError(502, 'The disease model returned an invalid consistency check. Try again shortly.');
     }
     const reason = reviewScan(prediction, crop, input);
@@ -117,8 +118,8 @@ router.post('/disease/detect', requireAuth, scanUpload, async (req, res) => {
         treatment: null, message: scanMessages[reason],
       });
     }
-    const top = prediction.top.filter((item) => item.raw_confidence > 0)
-      .map((item) => ({ label: item.label, confidence: item.raw_confidence, name: TREATMENTS[item.label].name }));
+    const top = prediction.top.filter((item) => item.confidence > 0)
+      .map((item) => ({ label: item.label, confidence: item.confidence, name: TREATMENTS[item.label].name }));
     scan = await DiseaseScan.create({
       user: req.user._id, image: fileUrl(req.file), label, crop: TREATMENTS[label].crop, confidence, top,
       ...(reason ? { reviewReason: reason } : {}),

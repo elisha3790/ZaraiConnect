@@ -44,6 +44,19 @@ This is your `MONGO_URI`.
 
 The codes arrive in the Gmail app on the phone with the code in the subject line, so it shows in the notification.
 
+## 2b. Continue with Google (optional)
+
+1. <https://console.cloud.google.com> → create a project (e.g. `zaraiconnect`).
+2. **APIs & Services → OAuth consent screen** (Google Auth Platform → Branding/Audience): app name *Zarai Connect*, your Gmail as support email, audience **External**. While the app is in *Testing*, add the Gmail accounts that may sign in under **Test users** (or click **Publish app**; basic email/profile sign-in needs no Google review).
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID** → type **Web application**.
+4. **Authorized redirect URIs** — add both:
+   - `http://localhost:5000/api/auth/google/callback` (your laptop)
+   - `https://zaraiconnect-api.onrender.com/api/auth/google/callback` (your Render URL from step 4)
+5. Copy the **Client ID** and **Client secret** into `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (in `backend/.env` locally, and in Render's environment).
+6. On Render also set `PUBLIC_URL` to the API's https address, and make sure `CORS_ORIGIN` contains your Vercel URL: Google sign-in only returns to addresses listed there (plus the phone app).
+
+The button appears automatically once both values are set. On a phone, Google sign-in needs the deployed https API (Google does not accept a `192.168.x.x` callback); on the laptop's browser it works with `localhost`. Users who sign up with Google can later set a password with **Forgot password?**, and an existing account with the same Gmail is linked automatically.
+
 ## 3. ML service on Hugging Face
 
 1. <https://huggingface.co/new-space> → name `zaraiconnect-ml`, SDK **Docker**, visibility Public.
@@ -73,6 +86,8 @@ This is your `ML_SERVICE_URL`.
    | `BREVO_API_KEY` | from step 2 |
    | `EMAIL_FROM` | `Zarai Connect <you@gmail.com>` |
    | `CORS_ORIGIN` | leave empty for now, fill in after step 5 |
+   | `PUBLIC_URL` | your Render URL, e.g. `https://zaraiconnect-api.onrender.com` |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 2b (optional) |
    | `SEED` | `true` for the first deploy only (creates the 5 demo accounts), then `false` |
 
 5. **Create Web Service**. When it is Live, open `https://zaraiconnect-api.onrender.com/api/health`. You should see `"status":"ok"`, `"ml":{"status":"ok"…}` and `"email":{"provider":"brevo"…}`.

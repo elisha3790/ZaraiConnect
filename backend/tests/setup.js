@@ -14,3 +14,7 @@ process.env.SMTP_PASS = '';
 process.env.BREVO_API_KEY = '';
 process.env.RESEND_API_KEY = '';
 process.env.OTP_EXPOSE = 'false';
+// Google sign-in starts switched off; the Google test turns it on with fake keys.
+process.env.GOOGLE_CLIENT_ID = '';
+process.env.GOOGLE_CLIENT_SECRET = '';
+process.env.PUBLIC_URL = '';

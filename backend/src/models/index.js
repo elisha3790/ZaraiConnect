@@ -7,4 +7,5 @@ module.exports = {
   DiseaseScan: require('./DiseaseScan'),
   Transaction: require('./Transaction'),
   EmailCode: require('./EmailCode'),
+  LoginTicket: require('./LoginTicket'),
 };

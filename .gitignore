@@ -11,6 +11,9 @@ ml-service/data/
 __pycache__/
 .pytest_cache/
 ml-service/models/*.tflite
+# previous model kept locally after a retrain (data/ already covers disease_raw/, disease/ and training runs)
+ml-service/models/*.prev
+ml-service/reports/*.prev
 
 # mobile
 mobile/.expo/

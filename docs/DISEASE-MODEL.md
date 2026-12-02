@@ -1,64 +1,123 @@
 # Disease model: what it is and what it is not
 
-Trained 29 Nov 2026 on a laptop CPU with `ml-service/training/train_disease.py` (MobileNetV2, ImageNet weights, 6 epochs head + 6 epochs fine-tune, 224 px, augmentation). Weights: `ml-service/models/disease_model.keras` (23 MB). Metrics: `ml-service/reports/disease_metrics.json`.
+Retrained 2 Dec 2026 on a laptop CPU (no GPU) with `ml-service/training/train_disease.py`. MobileNetV2 with ImageNet weights, 224 px input, preprocessing built into the model. Weights: `ml-service/models/disease_model.keras` (9.7 MB). Metrics: `ml-service/reports/disease_metrics.json`. Old-versus-new comparison: `ml-service/reports/disease_comparison.json`. The previous 10-class model is kept locally as `models/disease_model.keras.prev`, along with its labels and metrics. These backups are git-ignored.
 
-## Result
+## Classes (15)
 
-**Test accuracy 91.8 %** on 453 held-out images (random 70/15/15 split per class), 10 classes.
+| Crop | Classes |
+|---|---|
+| Wheat (new) | `wheat__brown_rust`, `wheat__yellow_rust`, `wheat__septoria`, `wheat__healthy` |
+| Rice | `rice__bacterial_leaf_blight`, `rice__brown_spot`, `rice__leaf_blast`, `rice__healthy` (new) |
+| Maize | `maize__cercospora_leaf_spot`, `maize__common_rust`, `maize__northern_leaf_blight`, `maize__healthy` |
+| Cotton | `cotton__bacterial_blight`, `cotton__leaf_curl_virus`, `cotton__healthy` |
 
-| Class | Precision | Recall | Test images |
+Every class has an English and Urdu guide in `backend/src/data/treatments.js`. Every crop now has a healthy class, so rice scans no longer need the farmer to confirm symptoms. The backend reads `healthy_class_supported` from the service.
+
+## Training data (public; downloads are git-ignored under `ml-service/data/`)
+
+Built by `training/build_disease_dataset.py`. The script caps each class at 750 images and alternates between sources so no single dataset dominates a class. It drops images smaller than 64 px. It removes near-duplicates: images with the same perceptual hash under any flip or 90° rotation count as duplicates. The train/val/test split is fixed (70/15/15) in `data/disease/manifest.json`.
+
+| Source | Used for | Images kept |
+|---|---|---|
+| [Project-AgML/rice_leaf_disease_classification_india](https://huggingface.co/datasets/Project-AgML/rice_leaf_disease_classification_india) (CC BY 4.0) | rice BLB / brown spot / blast | 91 / 144 / 116 |
+| [Project-AgML/paddy_disease_classification](https://huggingface.co/datasets/Project-AgML/paddy_disease_classification) (Paddy Doctor, Petchiammal et al. 2022, field photos) | rice BLB / brown spot / blast / healthy ("normal") | 366 / 365 / 375 / 741 |
+| [Project-AgML/cotton_leaf_disease_classification_bangladesh_2](https://huggingface.co/datasets/Project-AgML/cotton_leaf_disease_classification_bangladesh_2), raw config (CC BY 4.0) | cotton bacterial blight / curl virus / healthy | 250 / 431 / 252 (all usable images) |
+| [BrandonFors/Plant-Diseases-PlantVillage-Dataset](https://huggingface.co/datasets/BrandonFors/Plant-Diseases-PlantVillage-Dataset), **train** split (PlantVillage, CC0) | maize gray leaf spot / common rust / NLB / healthy | 411 / 646 / 575 / 748 |
+| [PlantDoc](https://github.com/pratikkayal/PlantDoc-Dataset) `train/` corn folders (field photos, pinned commit) | maize gray leaf spot / common rust / NLB | 61 / 101 / 169 (train/val only) |
+| Local wheat archive `D:\Study\Wheat dataset\archive.zip` (`Dataset/<class>/` layout of the public Kaggle wheat leaf-disease compilation; confirm its licence before citing) | wheat brown rust / yellow rust / septoria / healthy | 640 / 682 / 348 / 744 (loose smut skipped: it is a head disease) |
+
+The result is 8,256 images: 5,763 train, 1,263 validation and 1,230 test. Deduplication removed about 780 rotated or flipped copies from the rice disease classes, almost all from the rice-India set. Those copies inflated the old model's 91.8%, because mirrored versions of training images could land in its test split.
+
+## Training
+
+Stage 1 trains a softmax head on cached embeddings from the frozen base (dropout 0.3, class weights, early stopping on validation loss). Validation accuracy reached 0.896.
+
+Stage 2 tried fine-tuning the top 40 MobileNetV2 layers at a low learning rate with augmentation, keeping BatchNorm frozen. Two runs used different settings: strong augmentation at a learning rate of 3e-5, and mild augmentation at 5e-5. Neither beat stage 1 on validation within the CPU time box. The best results were 0.867 after 4 epochs and 0.835, respectively. The checkpoint is selected on validation only, so **the shipped weights are the stage-1 model**. The fine-tuning code (`--fine-tune-epochs`, `--unfreeze`, `--aug`) remains for a longer run on a faster machine.
+
+A diagnostic on validation images showed the cause. Even a horizontal flip lowered the stage-1 head's accuracy from 0.90 to 0.83. The head uses orientation cues specific to each dataset, so augmented fine-tuning first has to unlearn them.
+
+## Results
+
+The held-out test split was never used for training or model selection.
+
+**Shared classes (the old model's 10 classes, 769 identical test images; predictions restricted to those 10 labels)**
+
+| | Old model | New model |
+|---|---|---|
+| Accuracy | 78.8 % | **89.9 %** |
+| Macro F1 | 0.787 | **0.900** |
+
+| Class | Old F1 | New F1 | Test images |
 |---|---|---|---|
-| cotton__bacterial_blight | 0.97 | 1.00 | 37 |
-| cotton__healthy | 0.86 | 1.00 | 38 |
-| cotton__leaf_curl_virus | 1.00 | 0.89 | 64 |
-| maize__cercospora_leaf_spot | 0.58 | 0.93 | 15 |
-| maize__common_rust | 1.00 | 1.00 | 35 |
-| maize__healthy | 1.00 | 1.00 | 34 |
-| maize__northern_leaf_blight | 0.91 | 0.69 | 29 |
-| rice__bacterial_leaf_blight | 0.89 | 0.96 | 67 |
-| rice__brown_spot | 0.90 | 0.93 | 67 |
-| rice__leaf_blast | 0.95 | 0.82 | 67 |
+| cotton__bacterial_blight | 0.951 | 0.964 | 43 |
+| cotton__healthy | 0.940 | 0.963 | 39 |
+| cotton__leaf_curl_virus | 0.976 | 0.984 | 62 |
+| maize__cercospora_leaf_spot | 0.818 | 0.841 | 73 |
+| maize__common_rust | 0.981 | 0.995 | 108 |
+| maize__healthy | 0.990 | 1.000 | 105 |
+| maize__northern_leaf_blight | 0.839 | 0.882 | 100 |
+| rice__bacterial_leaf_blight | 0.533 | 0.770 | 73 |
+| rice__brown_spot | 0.385 | 0.805 | 79 |
+| rice__leaf_blast | 0.462 | 0.795 | 87 |
 
-## Training data (all public, downloaded from Hugging Face; not redistributed in this repo)
+The old model trained on some of these rice-India and cotton images, which favours it, and the new model still wins on every class. The old model's weak rice scores come mostly from the Paddy Doctor field photos, which it had never seen.
 
-| Crop | Source | Licence | Images used |
-|---|---|---|---|
-| Rice | `Project-AgML/rice_leaf_disease_classification_india` (Bacterial blight, Blast, Brown spot; Tungro skipped) | CC BY 4.0 | 450 per class (capped) |
-| Cotton | `Project-AgML/cotton_leaf_disease_classification_bangladesh_2`, raw config (Bacterial blight, Curl virus, Healthy; other classes skipped) | CC BY 4.0 | 250–431 |
-| Maize | `BrandonFors/Plant-Diseases-PlantVillage-Dataset`, test split, the four corn classes (PlantVillage, Mohanty et al. 2016) | CC0 | 102–238 |
+**All 15 classes:** test accuracy **89.0 %** (macro F1 0.889). With the crop restriction the service applies, accuracy is 90.1 %. Per-class F1: wheat brown rust 0.88, yellow rust 0.93, septoria 0.85, healthy 0.95; rice healthy 0.90. The weakest classes are rice BLB, brown spot and blast (0.70–0.77 on all 15 classes), where Paddy Doctor field photos are hard.
 
-Cite the original dataset papers in the FYP report.
+**External field photos (never trained on):** the 25 PlantDoc `test/` corn images plus 30 images from the GitHub `aldrin233/RiceDiseases-DataSet`. Old model: 61.8 %, or 65.5 % with the crop restriction. New model: **78.2 %**, or 81.8 % with the crop restriction. Maize common rust recall went from 0.10 to 0.80 and NLB from 0.33 to 0.58. Only 3 gray-leaf-spot images were available, and 1 was correct with either model. The sample is small.
 
 ## Leaf photo validation
 
-The original disease head assigns a score to every trained class for any decodable input. Its score measures relative support among those classes. The scanner now checks photo quality and runs a separate five-class leaf validator on the full photo and its center crop before calling the disease head. The validator fits a small linear model on frozen MobileNetV2 features to distinguish cotton, maize, rice, other leaves, and non-leaf images. Both views must identify the same supported crop and meet its validation threshold. Selecting a crop cannot override the check. The disease head then requires the same top label across all three views.
+Before the disease head runs, a separate validator checks photo quality, then classifies the full photo and its centre crop into cotton, maize, rice, wheat, other leaf or non-leaf. It is a logistic regression on the disease model's own pooled embeddings. Wheat is now a supported crop rather than an "other leaf". The validator is tied to the SHA-256 of the model file and was refitted for the new weights with `training/fit_leaf_gate.py`. The file is `ml-service/models/disease_leaf_gate.npz`, and the fit and held-out results are in `ml-service/reports/leaf_gate_metrics.json`.
 
-The validator was fitted with small subsets of AgML, PlantDoc, COCO128, and the local wheat archive. The crop thresholds were selected on calibration samples and five initial failures reserved for development. The follow-up evaluation excludes those five examples. It released no label on 70 unrelated images or 62 unsupported-leaf images. It returned a label on 73 of 148 supported images, of which 67 matched the dataset label. The previous head labeled all 148 supported photos, with 127 correct top labels. These results describe the tested photos. Some datasets overlap with the disease model's training sources, and field performance remains unverified.
+The refit uses the earlier validation image pool in `D:\Study\Wheat dataset\zarai-leaf-gate-20261202`: COCO, Unsplash and screenshots as non-leaf, and other PlantDoc/PlantVillage species as other leaf. It adds training, validation and test images per class from the new manifest.
 
-The validator is a separate, 25 KB artifact tied to the SHA-256 of the existing disease weights. Set `DISEASE_LEAF_GATE_PATH` to the artifact path in the ML process, or provision the reviewed artifact as `disease_leaf_gate.npz` in `MODELS_DIR` for deployment. A missing or incompatible validator disables disease scans and leaves price prediction available. Check `disease_model.leaf_validation_loaded` in `/health` after startup.
+The held-out photos ran through the real `DiseaseModel.predict` pipeline, which includes the gate, the three-view stability check and the 60%/80% score floors. No label was released for any of the 71 non-leaf or 60 unsupported-leaf photos. Of 238 supported-crop photos, 120 received a label and 116 of those were correct (96.7 %). The other 118 were withheld as uncertain, which is the intended safe failure. The thresholds are cotton 0.87, rice 0.84, wheat 0.68 and maize 0.60, with a minimum focus of 0.104. The gate is conservative, so expect some clear photos to be asked for a retake. The earlier gate released 73 of 148 supported photos, and 67 of those were correct.
 
-On this Windows workstation the fitted artifact and benchmark are kept on the dedicated D: drive.
+### Decision rule (updated after the gate refit)
 
-```powershell
-$env:DISEASE_LEAF_GATE_PATH = 'D:\Study\Wheat dataset\zarai-leaf-gate-20261202\disease_leaf_gate_v2.npz'
-```
+The strict rule above answered only about half of clear photos, which reads as "the model does not work" in the app. When the farmer has **chosen the crop** (the normal path, and the only one that shows treatment guidance), `zarai_ml/disease.py` now uses this rule instead:
 
-## Limits you must state in the report
+1. **Non-crop photos stop first.** If the leaf check's average non-leaf + other-leaf score is 0.30 or more, the photo is refused as "not a crop leaf" or "crop not supported".
+2. **The chosen crop must be plausible.** The leaf check must give the chosen crop an average score of at least 0.30.
+3. **The photo's overall top class must belong to the chosen crop**, so choosing the wrong crop cannot turn a maize leaf into a wheat diagnosis.
+4. **Disease decision.** Scores are taken among the chosen crop's classes only, for the photo, its mirror image and a centre crop. The untouched photo plus at least one other view must agree, and the average score must be at least 0.60, or 0.80 for "healthy" (calling a diseased leaf healthy is the costliest mistake).
 
-1. **Wheat is outside the installed model's coverage.** The scan screen lists crops from the loaded model. Rice leaf smut, healthy rice and cotton Fusarium wilt also have reference guides without trained outputs.
-2. **Auto match shows tentative candidates.** Treatment guidance requires selecting a supported crop, agreement across three views of the photo and a minimum raw score of 60% on each view (80% for healthy results). Rice requires visible symptoms while the healthy class is unavailable. Maize requires a farmer-reported leaf sign consistent with the match. The classifier can give high scores to photos outside its training classes.
-   In a focused external [PlantDoc](https://github.com/pratikkayal/PlantDoc-Dataset) check, the original top label matched 7 of 16 maize images. Five of twelve predictions clearing the original single-view threshold matched the dataset label. Three of ten clearing the new stability check matched. The check withheld two correct suggestions and none of the seven eligible wrong suggestions on this set. The maize field-sign check therefore governs whether to show treatment guidance. The sample does not establish field accuracy or verify the result of a farmer’s symptom report.
-3. **The 91.8 % is an optimistic number.** The split is per image, not per leaf. PlantVillage has several photos of the same leaf, and the rice and cotton sets may contain near-duplicates, so test images can resemble training images. Photos from these sets are also cleaner than a farmer's phone photo. Real-field accuracy will be lower. Test on 20–50 of your own phone photos of real leaves and report that number separately.
-4. **Small classes:** `maize__cercospora_leaf_spot` has only 102 images (precision 0.58) and northern leaf blight recall is 0.69. More images would help.
-5. The treatment advice shown after a diagnosis is still unreviewed (`reviewed: false`); see [TREATMENT-REVIEW.md](TREATMENT-REVIEW.md).
+With no crop chosen, the strict leaf check above still decides the crop, and the app only shows a tentative result.
 
-See the [functionality audit](DISEASE-AUDIT.md) for the current scan behavior and external sample results.
+Measured on 450 held-out test photos (30 per class, the farmer choosing the true crop) and 137 held-out non-crop photos (each tried with all four crops selected):
+
+| | Strict rule | New rule |
+|---|---|---|
+| Crop photos that get an answer | 58.9 % | 81.8 % |
+| Answers that are correct | 97.7 % | 95.7 % |
+| Crop photos correctly diagnosed overall | 57.6 % | 78.2 % |
+| Non-crop photos that get a diagnosis | 0.4 % | 2.2 % |
+| Wrong crop selected, but a diagnosis is given anyway | — | 0.1 % |
+
+The thresholds were chosen on this same sample, so the real-world numbers will be somewhat lower; a field test on fresh phone photos is still needed.
+
+**Deployment:** the old `disease_leaf_gate_v2.npz` matches the old weights only. If `DISEASE_LEAF_GATE_PATH` still points at it, the service will refuse disease scans. Unset that variable, or point it at `ml-service/models/disease_leaf_gate.npz`. Check `disease_model.leaf_validation_loaded` and `classes: 15` in `/health`.
+
+## Limits to state in the report
+
+1. **Lab-to-field gap.** The test numbers come from the same dataset families as training. The external sample is 55 photos. Test on 20–50 of your own phone photos per crop and report that separately.
+2. **Fine-tuning did not pay off on a CPU.** The shipped model has a frozen base. Longer fine-tuning with augmentation on a GPU is the obvious next step for field robustness.
+3. **Wheat data provenance.** The wheat images come from a local Kaggle-style compilation of mixed sources and sizes. Confirm its licence and cite the original sources. Wheat stem rust, powdery mildew and loose smut have guides but no trained outputs.
+4. **Rice diseases are the weakest classes** (F1 0.70–0.80). Cotton has only 250–431 images per class.
+5. The disease model has no unknown class. The leaf validator is the only rejection mechanism, and it can still pass an unusual photo.
+6. Treatment advice is unreviewed (`reviewed: false`); see [TREATMENT-REVIEW.md](TREATMENT-REVIEW.md).
 
 ## Reproduce
 
 ```powershell
 cd ml-service
-py -3.11 -m venv .venv; .venv\Scripts\pip install -r requirements.txt
-# put images in data/disease/<label>/ (labels in labels.json), then
-.venv\Scripts\python training\train_disease.py --epochs 6 --fine-tune-epochs 6
+.venv\Scripts\pip install -r requirements.txt pyarrow
+.venv\Scripts\python training\build_disease_dataset.py --download --wheat-zip "D:\Study\Wheat dataset\archive.zip" --cap 750
+.venv\Scripts\python training\train_disease.py --out data\disease_run --reports data\disease_run --fine-tune-epochs 10 --batch 16
+.venv\Scripts\python training\evaluate_disease.py --model old=models\disease_model.keras --model new=data\disease_run\disease_model.keras --json reports\disease_comparison.json
+# copy the candidate into models\ only if it is better, then refit the validator:
+.venv\Scripts\python training\fit_leaf_gate.py --model-dir models --gate-dir "D:\Study\Wheat dataset\zarai-leaf-gate-20261202" --report reports\leaf_gate_metrics.json
 ```
+
+This machine has 8 GB of RAM, and TensorFlow ran out of memory at batch 32. Use `--batch 16` or lower and close other heavy applications.

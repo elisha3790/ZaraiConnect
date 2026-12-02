@@ -1,0 +1,504 @@
+{
+  "shared_labels": [
+    "cotton__bacterial_blight",
+    "cotton__healthy",
+    "cotton__leaf_curl_virus",
+    "maize__cercospora_leaf_spot",
+    "maize__common_rust",
+    "maize__healthy",
+    "maize__northern_leaf_blight",
+    "rice__bacterial_leaf_blight",
+    "rice__brown_spot",
+    "rice__leaf_blast"
+  ],
+  "test": {
+    "old": {
+      "own_labels": {
+        "n": 769,
+        "accuracy": 0.788,
+        "crop_restricted_accuracy": 0.7893,
+        "macro_f1": 0.7874,
+        "per_class": {
+          "cotton__bacterial_blight": {
+            "precision": 1.0,
+            "recall": 0.907,
+            "f1-score": 0.9512,
+            "support": 43.0
+          },
+          "cotton__healthy": {
+            "precision": 0.8864,
+            "recall": 1.0,
+            "f1-score": 0.9398,
+            "support": 39.0
+          },
+          "cotton__leaf_curl_virus": {
+            "precision": 0.9836,
+            "recall": 0.9677,
+            "f1-score": 0.9756,
+            "support": 62.0
+          },
+          "maize__cercospora_leaf_spot": {
+            "precision": 0.699,
+            "recall": 0.9863,
+            "f1-score": 0.8182,
+            "support": 73.0
+          },
+          "maize__common_rust": {
+            "precision": 1.0,
+            "recall": 0.963,
+            "f1-score": 0.9811,
+            "support": 108.0
+          },
+          "maize__healthy": {
+            "precision": 1.0,
+            "recall": 0.981,
+            "f1-score": 0.9904,
+            "support": 105.0
+          },
+          "maize__northern_leaf_blight": {
+            "precision": 0.9865,
+            "recall": 0.73,
+            "f1-score": 0.8391,
+            "support": 100.0
+          },
+          "rice__bacterial_leaf_blight": {
+            "precision": 0.371,
+            "recall": 0.9452,
+            "f1-score": 0.5328,
+            "support": 73.0
+          },
+          "rice__brown_spot": {
+            "precision": 0.8,
+            "recall": 0.2532,
+            "f1-score": 0.3846,
+            "support": 79.0
+          },
+          "rice__leaf_blast": {
+            "precision": 0.9,
+            "recall": 0.3103,
+            "f1-score": 0.4615,
+            "support": 87.0
+          }
+        }
+      },
+      "shared": {
+        "n": 769,
+        "accuracy": 0.788,
+        "crop_restricted_accuracy": 0.7893,
+        "macro_f1": 0.7874,
+        "per_class": {
+          "cotton__bacterial_blight": {
+            "precision": 1.0,
+            "recall": 0.907,
+            "f1-score": 0.9512,
+            "support": 43.0
+          },
+          "cotton__healthy": {
+            "precision": 0.8864,
+            "recall": 1.0,
+            "f1-score": 0.9398,
+            "support": 39.0
+          },
+          "cotton__leaf_curl_virus": {
+            "precision": 0.9836,
+            "recall": 0.9677,
+            "f1-score": 0.9756,
+            "support": 62.0
+          },
+          "maize__cercospora_leaf_spot": {
+            "precision": 0.699,
+            "recall": 0.9863,
+            "f1-score": 0.8182,
+            "support": 73.0
+          },
+          "maize__common_rust": {
+            "precision": 1.0,
+            "recall": 0.963,
+            "f1-score": 0.9811,
+            "support": 108.0
+          },
+          "maize__healthy": {
+            "precision": 1.0,
+            "recall": 0.981,
+            "f1-score": 0.9904,
+            "support": 105.0
+          },
+          "maize__northern_leaf_blight": {
+            "precision": 0.9865,
+            "recall": 0.73,
+            "f1-score": 0.8391,
+            "support": 100.0
+          },
+          "rice__bacterial_leaf_blight": {
+            "precision": 0.371,
+            "recall": 0.9452,
+            "f1-score": 0.5328,
+            "support": 73.0
+          },
+          "rice__brown_spot": {
+            "precision": 0.8,
+            "recall": 0.2532,
+            "f1-score": 0.3846,
+            "support": 79.0
+          },
+          "rice__leaf_blast": {
+            "precision": 0.9,
+            "recall": 0.3103,
+            "f1-score": 0.4615,
+            "support": 87.0
+          }
+        }
+      }
+    },
+    "new": {
+      "own_labels": {
+        "n": 1230,
+        "accuracy": 0.8902,
+        "crop_restricted_accuracy": 0.9008,
+        "macro_f1": 0.8886,
+        "per_class": {
+          "cotton__bacterial_blight": {
+            "precision": 1.0,
+            "recall": 0.9302,
+            "f1-score": 0.9639,
+            "support": 43.0
+          },
+          "cotton__healthy": {
+            "precision": 0.9286,
+            "recall": 1.0,
+            "f1-score": 0.963,
+            "support": 39.0
+          },
+          "cotton__leaf_curl_virus": {
+            "precision": 0.9839,
+            "recall": 0.9839,
+            "f1-score": 0.9839,
+            "support": 62.0
+          },
+          "maize__cercospora_leaf_spot": {
+            "precision": 0.8472,
+            "recall": 0.8356,
+            "f1-score": 0.8414,
+            "support": 73.0
+          },
+          "maize__common_rust": {
+            "precision": 1.0,
+            "recall": 0.9907,
+            "f1-score": 0.9953,
+            "support": 108.0
+          },
+          "maize__healthy": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 105.0
+          },
+          "maize__northern_leaf_blight": {
+            "precision": 0.8491,
+            "recall": 0.9,
+            "f1-score": 0.8738,
+            "support": 100.0
+          },
+          "rice__bacterial_leaf_blight": {
+            "precision": 0.6437,
+            "recall": 0.7671,
+            "f1-score": 0.7,
+            "support": 73.0
+          },
+          "rice__brown_spot": {
+            "precision": 0.7792,
+            "recall": 0.7595,
+            "f1-score": 0.7692,
+            "support": 79.0
+          },
+          "rice__healthy": {
+            "precision": 0.89,
+            "recall": 0.9082,
+            "f1-score": 0.899,
+            "support": 98.0
+          },
+          "rice__leaf_blast": {
+            "precision": 0.8382,
+            "recall": 0.6552,
+            "f1-score": 0.7355,
+            "support": 87.0
+          },
+          "wheat__brown_rust": {
+            "precision": 0.8319,
+            "recall": 0.9307,
+            "f1-score": 0.8785,
+            "support": 101.0
+          },
+          "wheat__healthy": {
+            "precision": 0.951,
+            "recall": 0.9417,
+            "f1-score": 0.9463,
+            "support": 103.0
+          },
+          "wheat__septoria": {
+            "precision": 0.8269,
+            "recall": 0.8776,
+            "f1-score": 0.8515,
+            "support": 49.0
+          },
+          "wheat__yellow_rust": {
+            "precision": 0.9897,
+            "recall": 0.8727,
+            "f1-score": 0.9275,
+            "support": 110.0
+          }
+        }
+      },
+      "shared": {
+        "n": 769,
+        "accuracy": 0.8986,
+        "crop_restricted_accuracy": 0.9012,
+        "macro_f1": 0.9,
+        "per_class": {
+          "cotton__bacterial_blight": {
+            "precision": 1.0,
+            "recall": 0.9302,
+            "f1-score": 0.9639,
+            "support": 43.0
+          },
+          "cotton__healthy": {
+            "precision": 0.9286,
+            "recall": 1.0,
+            "f1-score": 0.963,
+            "support": 39.0
+          },
+          "cotton__leaf_curl_virus": {
+            "precision": 0.9839,
+            "recall": 0.9839,
+            "f1-score": 0.9839,
+            "support": 62.0
+          },
+          "maize__cercospora_leaf_spot": {
+            "precision": 0.8472,
+            "recall": 0.8356,
+            "f1-score": 0.8414,
+            "support": 73.0
+          },
+          "maize__common_rust": {
+            "precision": 1.0,
+            "recall": 0.9907,
+            "f1-score": 0.9953,
+            "support": 108.0
+          },
+          "maize__healthy": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1-score": 1.0,
+            "support": 105.0
+          },
+          "maize__northern_leaf_blight": {
+            "precision": 0.8654,
+            "recall": 0.9,
+            "f1-score": 0.8824,
+            "support": 100.0
+          },
+          "rice__bacterial_leaf_blight": {
+            "precision": 0.7045,
+            "recall": 0.8493,
+            "f1-score": 0.7702,
+            "support": 73.0
+          },
+          "rice__brown_spot": {
+            "precision": 0.8,
+            "recall": 0.8101,
+            "f1-score": 0.805,
+            "support": 79.0
+          },
+          "rice__leaf_blast": {
+            "precision": 0.8986,
+            "recall": 0.7126,
+            "f1-score": 0.7949,
+            "support": 87.0
+          }
+        }
+      }
+    }
+  },
+  "external": {
+    "old": {
+      "own_labels": {
+        "n": 55,
+        "accuracy": 0.6182,
+        "crop_restricted_accuracy": 0.6545,
+        "macro_f1": 0.3421,
+        "per_class": {
+          "maize__cercospora_leaf_spot": {
+            "precision": 0.0769,
+            "recall": 0.3333,
+            "f1-score": 0.125,
+            "support": 3.0
+          },
+          "maize__common_rust": {
+            "precision": 1.0,
+            "recall": 0.1,
+            "f1-score": 0.1818,
+            "support": 10.0
+          },
+          "maize__northern_leaf_blight": {
+            "precision": 0.4,
+            "recall": 0.3333,
+            "f1-score": 0.3636,
+            "support": 12.0
+          },
+          "rice__bacterial_leaf_blight": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10.0
+          },
+          "rice__brown_spot": {
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1-score": 0.8889,
+            "support": 10.0
+          },
+          "rice__leaf_blast": {
+            "precision": 0.8333,
+            "recall": 1.0,
+            "f1-score": 0.9091,
+            "support": 10.0
+          }
+        }
+      },
+      "shared": {
+        "n": 55,
+        "accuracy": 0.6182,
+        "crop_restricted_accuracy": 0.6545,
+        "macro_f1": 0.3421,
+        "per_class": {
+          "maize__cercospora_leaf_spot": {
+            "precision": 0.0769,
+            "recall": 0.3333,
+            "f1-score": 0.125,
+            "support": 3.0
+          },
+          "maize__common_rust": {
+            "precision": 1.0,
+            "recall": 0.1,
+            "f1-score": 0.1818,
+            "support": 10.0
+          },
+          "maize__northern_leaf_blight": {
+            "precision": 0.4,
+            "recall": 0.3333,
+            "f1-score": 0.3636,
+            "support": 12.0
+          },
+          "rice__bacterial_leaf_blight": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10.0
+          },
+          "rice__brown_spot": {
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1-score": 0.8889,
+            "support": 10.0
+          },
+          "rice__leaf_blast": {
+            "precision": 0.8333,
+            "recall": 1.0,
+            "f1-score": 0.9091,
+            "support": 10.0
+          }
+        }
+      }
+    },
+    "new": {
+      "own_labels": {
+        "n": 55,
+        "accuracy": 0.7455,
+        "crop_restricted_accuracy": 0.8182,
+        "macro_f1": 0.2877,
+        "per_class": {
+          "maize__cercospora_leaf_spot": {
+            "precision": 0.1667,
+            "recall": 0.3333,
+            "f1-score": 0.2222,
+            "support": 3.0
+          },
+          "maize__common_rust": {
+            "precision": 1.0,
+            "recall": 0.7,
+            "f1-score": 0.8235,
+            "support": 10.0
+          },
+          "maize__northern_leaf_blight": {
+            "precision": 0.7,
+            "recall": 0.5833,
+            "f1-score": 0.6364,
+            "support": 12.0
+          },
+          "rice__bacterial_leaf_blight": {
+            "precision": 0.8182,
+            "recall": 0.9,
+            "f1-score": 0.8571,
+            "support": 10.0
+          },
+          "rice__brown_spot": {
+            "precision": 1.0,
+            "recall": 0.7,
+            "f1-score": 0.8235,
+            "support": 10.0
+          },
+          "rice__leaf_blast": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10.0
+          }
+        }
+      },
+      "shared": {
+        "n": 55,
+        "accuracy": 0.7818,
+        "crop_restricted_accuracy": 0.8182,
+        "macro_f1": 0.4418,
+        "per_class": {
+          "maize__cercospora_leaf_spot": {
+            "precision": 0.1667,
+            "recall": 0.3333,
+            "f1-score": 0.2222,
+            "support": 3.0
+          },
+          "maize__common_rust": {
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1-score": 0.8889,
+            "support": 10.0
+          },
+          "maize__northern_leaf_blight": {
+            "precision": 0.6364,
+            "recall": 0.5833,
+            "f1-score": 0.6087,
+            "support": 12.0
+          },
+          "rice__bacterial_leaf_blight": {
+            "precision": 0.8182,
+            "recall": 0.9,
+            "f1-score": 0.8571,
+            "support": 10.0
+          },
+          "rice__brown_spot": {
+            "precision": 1.0,
+            "recall": 0.8,
+            "f1-score": 0.8889,
+            "support": 10.0
+          },
+          "rice__leaf_blast": {
+            "precision": 0.9091,
+            "recall": 1.0,
+            "f1-score": 0.9524,
+            "support": 10.0
+          }
+        }
+      }
+    }
+  }
+}

@@ -22,7 +22,7 @@ if (-not (Test-Path -LiteralPath $LeafGate -PathType Leaf)) {
 
 $Python = Join-Path $Source '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) { throw 'The existing ML virtual environment is required to verify the validator.' }
-& $Python -B -c 'import hashlib, numpy as np, sys; model, gate = sys.argv[1:]; expected = hashlib.sha256(open(model, "rb").read()).hexdigest(); a = np.load(gate, allow_pickle=False); assert a["version"].item() == 1 and a["model_sha256"].item() == expected, "Leaf validator does not match disease model weights"' $ModelPath $LeafGate
+& $Python -B -c 'import hashlib, numpy as np, sys; model, gate = sys.argv[1:]; expected = hashlib.sha256(open(model, ''rb'').read()).hexdigest(); a = np.load(gate, allow_pickle=False); assert a[''version''].item() == 1 and a[''model_sha256''].item() == expected, ''Leaf validator does not match disease model weights''' $ModelPath $LeafGate
 if ($LASTEXITCODE -ne 0) { throw 'The validator could not be verified. Deployment staging stopped.' }
 
 if (Test-Path -LiteralPath $Destination) {
@@ -35,7 +35,12 @@ foreach ($file in @('app.py', 'labels.json', 'reference.json', 'requirements.spa
 }
 New-Item -ItemType Directory -Path (Join-Path $Destination 'zarai_ml') | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $Source 'zarai_ml') -File -Filter '*.py' | Copy-Item -Destination (Join-Path $Destination 'zarai_ml')
-Copy-Item -LiteralPath (Join-Path $Source 'models') -Destination (Join-Path $Destination 'models') -Recurse -Force
+# Only the live model files: local backups (*.prev) and anything else stay behind.
+New-Item -ItemType Directory -Path (Join-Path $Destination 'models') | Out-Null
+foreach ($file in @('disease_model.keras', 'disease_labels.json', 'disease_leaf_gate.npz', 'price_model.joblib')) {
+  $from = Join-Path $Source "models\$file"
+  if (Test-Path -LiteralPath $from -PathType Leaf) { Copy-Item -LiteralPath $from -Destination (Join-Path $Destination "models\$file") -Force }
+}
 if ((Resolve-Path -LiteralPath $LeafGate).Path -ne (Join-Path $Source 'models\disease_leaf_gate.npz')) {
   Copy-Item -LiteralPath $LeafGate -Destination (Join-Path $Destination 'models\disease_leaf_gate.npz') -Force
 }

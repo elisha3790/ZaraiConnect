@@ -52,12 +52,18 @@ class LeafGate:
             raise ValueError("Invalid leaf validator parameters")
         return cls(encoder, classes, weights, intercept, thresholds, min_focus)
 
-    def assess(self, views):
+    def scores(self, views):
+        """Per-view probabilities over self.classes, or None if the numbers are unusable."""
         features = self.encoder(views, training=False).numpy()
         logits = normalized_embeddings(features) @ self.weights.T + self.intercept
         scores = np.exp(logits - logits.max(axis=1, keepdims=True))
         scores /= scores.sum(axis=1, keepdims=True)
-        if not np.isfinite(scores).all():
+        return scores if np.isfinite(scores).all() else None
+
+    def assess(self, views):
+        """Strict check used when the farmer did not say which crop it is."""
+        scores = self.scores(views)
+        if scores is None:
             return None
         winners = scores.argmax(axis=1)
         winner = winners[0]

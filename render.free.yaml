@@ -26,6 +26,10 @@ services:
         sync: false
       - key: BREVO_API_KEY      # Brevo > SMTP & API > API keys. Sends the 6-digit codes over HTTPS.
         sync: false
+      - key: GOOGLE_CLIENT_ID   # optional: Continue with Google (OAuth web client)
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
       - key: ML_SERVICE_URL     # https://USERNAME-zaraiconnect-ml.hf.space
         sync: false
       - key: PUBLIC_URL         # https://zaraiconnect-api.onrender.com

@@ -11,6 +11,7 @@ const escrow = require('../src/services/escrow');
 const config = require('../src/config');
 const ml = require('../src/services/mlClient');
 const mailer = require('../src/services/mailer');
+const google = require('../src/services/googleAuth');
 const { EmailCode, User } = require('../src/models');
 const marketPrices = require('../src/services/marketPrices');
 const fs = require('node:fs/promises');
@@ -104,19 +105,18 @@ test('disease scans show a localized plan only when the original prediction is d
   const catalog = await request(app).get('/api/disease/treatments').set(auth(farmer.token)).expect(200);
   expect(catalog.body.items.find((guide) => guide.name.en === 'Cotton leaf curl disease').treatment.organic.ur).toBeTruthy();
 
-  async function scan(rawConfidence, runnerUp, fields = { crop: 'rice', symptoms: 'yes' }, overrides = {}, status = 200) {
+  // score: the averaged score among the crop's classes that the ML service decides on.
+  async function scan(score, runnerUp, fields = { crop: 'rice', symptoms: 'yes' }, overrides = {}, status = 200) {
     predict.mock.mockImplementation(async () => ({
       label: leafBlast,
       model: 'MobileNetV2',
-      raw_confidence: rawConfidence,
-      confidence: 1 - runnerUp,
+      confidence: score,
+      raw_confidence: score * 0.9,
       validation: { method: 'leaf-gate-v1', crop: 'rice' },
-      stability: {
-        views: 3, matched: 3, min_raw_score: rawConfidence, required_score: 0.6, passed: rawConfidence >= 0.6,
-      },
+      stability: { views: 3, matched: 3, score, required_score: 0.6, passed: true },
       top: [
-        { label: leafBlast, confidence: 1 - runnerUp, raw_confidence: rawConfidence },
-        { label: brownSpot, confidence: runnerUp, raw_confidence: rawConfidence * runnerUp / (1 - runnerUp) },
+        { label: leafBlast, confidence: score, raw_confidence: score * 0.9 },
+        { label: brownSpot, confidence: runnerUp, raw_confidence: runnerUp * 0.9 },
       ],
       ...overrides,
     }));
@@ -129,6 +129,7 @@ test('disease scans show a localized plan only when the original prediction is d
   }
 
   const diagnosed = await scan(0.78, 0.2);
+  expect(diagnosed.confidence).toBe(0.78);
   expect(diagnosed.treatment.crop).toBe('rice');
   expect(diagnosed.treatment.treatment.spray.en).toMatch(/district extension/);
   expect(diagnosed.treatment.reviewNotice.en).toMatch(/not been verified/);
@@ -136,10 +137,10 @@ test('disease scans show a localized plan only when the original prediction is d
   expect(diagnosed.treatment.treatment.prevention.ur).toBeTruthy();
   expect(diagnosed.message).toBeNull();
 
-  await scan(0.28, 0.05, undefined, {}, 502);
-  await scan(0.92, 0.05, undefined, { stability: {
-    views: 3, matched: 2, min_raw_score: 0.43, required_score: 0.6, passed: false,
-  } }, 502);
+  await scan(0.28, 0.05, undefined, {}, 502); // below the 0.6 floor
+  await scan(0.92, 0.05, undefined, { stability: { views: 3, matched: 1, score: 0.92, required_score: 0.6, passed: true } }, 502);
+  await scan(0.92, 0.05, undefined, { stability: { views: 3, matched: 2, score: 0.5, required_score: 0.6, passed: true } }, 502);
+  await scan(0.92, 0.95, undefined, {}, 502); // runner-up ranked above the winner
   await scan(0.92, 0.05, undefined, { validation: undefined }, 502);
   await scan(0.92, 0.05, undefined, { validation: { method: 'leaf-gate-v1', crop: 'maize' } }, 502);
 
@@ -259,6 +260,65 @@ describe('email verification codes', () => {
       config.otp.expose = previous;
     }
   });
+});
+
+test('Continue with Google: new users finish a profile, existing users are linked, redirects are locked down', async (t) => {
+  const saved = { ...config.googleOAuth };
+  t.after(() => Object.assign(config.googleOAuth, saved));
+  expect((await request(app).get('/api/auth/google/config').expect(200)).body).toEqual({ enabled: false });
+  await request(app).get('/api/auth/google/start?redirect=http://localhost:8081/auth').expect(503);
+  Object.assign(config.googleOAuth, { clientId: 'test-client.apps.googleusercontent.com', clientSecret: 'secret' });
+  expect((await request(app).get('/api/auth/google/config').expect(200)).body).toEqual({ enabled: true });
+
+  // Only the app's own addresses may receive the ticket.
+  await request(app).get(`/api/auth/google/start?redirect=${encodeURIComponent('https://evil.example.com/steal')}`).expect(400);
+  await request(app).get(`/api/auth/google/start?redirect=${encodeURIComponent('javascript:alert(1)')}`).expect(400);
+  const start = await request(app).get(`/api/auth/google/start?redirect=${encodeURIComponent('http://localhost:8081/auth')}`).expect(302);
+  const googleUrl = new URL(start.headers.location);
+  expect(googleUrl.origin).toBe('https://accounts.google.com');
+  expect(googleUrl.searchParams.get('client_id')).toBe('test-client.apps.googleusercontent.com');
+  expect(googleUrl.searchParams.get('redirect_uri')).toMatch(/\/api\/auth\/google\/callback$/);
+  const state = googleUrl.searchParams.get('state');
+
+  await request(app).get('/api/auth/google/callback?code=x&state=forged').expect(400);
+  const cancelled = await request(app).get(`/api/auth/google/callback?error=access_denied&state=${state}`).expect(302);
+  expect(cancelled.headers.location).toBe('http://localhost:8081/auth?googleError=cancelled');
+
+  const identity = t.mock.method(google, 'identityFromCode', async () => ({ googleId: 'g-new-1', email: 'new.google@gmail.com', name: 'Google Farmer' }));
+  const signIn = async () => {
+    const back = await request(app).get(`/api/auth/google/callback?code=abc&state=${state}`).expect(302);
+    const url = new URL(back.headers.location);
+    expect(url.origin + url.pathname).toBe('http://localhost:8081/auth');
+    return url.searchParams.get('ticket');
+  };
+
+  // New Google user: profile first, then the account exists and is verified.
+  const ticket = await signIn();
+  const ask = (await request(app).post('/api/auth/google/exchange').send({ ticket }).expect(200)).body;
+  expect(ask).toEqual({ needsProfile: true, email: 'new.google@gmail.com', name: 'Google Farmer' });
+  await request(app).post('/api/auth/google/complete')
+    .send({ ticket, profile: { username: 'g_farmer', name: 'Google Farmer', role: 'admin', district: 'attock' } }).expect(400);
+  const made = (await request(app).post('/api/auth/google/complete')
+    .send({ ticket, profile: { username: 'g_farmer', name: 'Google Farmer', role: 'farmer', district: 'attock', email: 'ignored@x.com' } }).expect(201)).body;
+  expect(made.user).toMatchObject({ email: 'new.google@gmail.com', username: 'g_farmer', role: 'farmer', emailVerified: true });
+  expect(made.user.googleId).toBeUndefined();
+  await request(app).post('/api/auth/google/exchange').send({ ticket }).expect(400); // used up
+
+  // Same Google account again: straight in.
+  const again = (await request(app).post('/api/auth/google/exchange').send({ ticket: await signIn() }).expect(200)).body;
+  expect(again.user.id).toBe(made.user.id);
+
+  // Existing email/password account with the same Gmail: linked, keeps its id.
+  const existing = await register('linked.user@gmail.com', 'linked_user', { role: 'buyer' });
+  identity.mock.mockImplementation(async () => ({ googleId: 'g-linked', email: 'linked.user@gmail.com', name: 'Linked' }));
+  const linked = (await request(app).post('/api/auth/google/exchange').send({ ticket: await signIn() }).expect(200)).body;
+  expect(linked.user.id).toBe(existing.user.id);
+  await request(app).post('/api/auth/login').send({ identifier: 'linked_user', password: PASSWORD }).expect(200); // password still works
+
+  // A different Google account claiming the same email is refused.
+  identity.mock.mockImplementation(async () => ({ googleId: 'g-other', email: 'linked.user@gmail.com', name: 'Other' }));
+  await request(app).post('/api/auth/google/exchange').send({ ticket: await signIn() }).expect(409);
+  await request(app).post('/api/auth/google/exchange').send({ ticket: 'x'.repeat(43) }).expect(400);
 });
 
 describe('auth', () => {

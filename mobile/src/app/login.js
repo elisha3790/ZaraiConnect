@@ -14,6 +14,8 @@ import { getPosition } from '../hooks';
 import { useI18n } from '../i18n';
 import { colors, radius } from '../theme';
 import { notify } from '../dialogs';
+import { useLocalSearchParams } from 'expo-router';
+import { handledTickets, startGoogleSignIn } from '../auth/google';
 
 const emailPattern = /^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
 const onlyDigits = (v) => v.replace(/\D/g, '').slice(0, 6);
@@ -84,10 +86,20 @@ export default function Login() {
   const [newPassword, setNewPassword] = useState('');
   const [devCode, setDevCode] = useState('');
   const [resendIn, startCooldown] = useCountdown();
+  const [googleOn, setGoogleOn] = useState(false);
+  const [google, setGoogle] = useState(null); // { ticket, email } while a new Google user fills in the profile
+  const { googleTicket, googleError } = useLocalSearchParams();
+
+  useEffect(() => {
+    let live = true;
+    api.get('/auth/google/config').then((r) => live && setGoogleOn(Boolean(r.enabled))).catch(() => {});
+    return () => { live = false; };
+  }, []);
 
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
 
   function go(next) {
+    if (next !== 'register') setGoogle(null);
     setMode(next);
     setErrors({});
     setCode('');
@@ -141,6 +153,60 @@ export default function Login() {
       setBusy(false);
     }
   }
+
+  // ---- Continue with Google ----
+  const redeemGoogleTicket = (ticket) => run(async () => {
+    if (handledTickets.has(ticket)) return;
+    handledTickets.add(ticket);
+    const r = await api.post('/auth/google/exchange', { ticket });
+    if (r.token) {
+      await login(r.token, r.user);
+      return;
+    }
+    setGoogle({ ticket, email: r.email });
+    setForm((f) => ({ ...f, email: r.email, name: f.name || r.name || '', password: '' }));
+    setErrors({});
+    setMode('register');
+  });
+
+  const googleSignIn = () => run(async () => {
+    const r = await startGoogleSignIn();
+    if (r.ticket) {
+      setBusy(false);
+      await redeemGoogleTicket(r.ticket);
+    } else if (r.error) {
+      notify(t('error'), t(r.error === 'cancelled' ? 'authGoogleCancelled' : 'authGoogleFailed'));
+    }
+  });
+
+  // Returning from Google on the web (or via the phone's return link).
+  const pendingTicket = typeof googleTicket === 'string' ? googleTicket : '';
+  const pendingError = typeof googleError === 'string' ? googleError : '';
+  useEffect(() => {
+    if (pendingTicket) Promise.resolve().then(() => redeemGoogleTicket(pendingTicket));
+    else if (pendingError) notify(t('error'), t(pendingError === 'cancelled' ? 'authGoogleCancelled' : 'authGoogleFailed'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingTicket, pendingError]);
+
+  const completeGoogle = () => run(async () => {
+    const { phone, email: _email, password: _password, ...profile } = form;
+    const r = await api.post('/auth/google/complete', {
+      ticket: google.ticket,
+      profile: { ...profile, ...(phone ? { phone } : {}), ...(gps ? { lat: gps.lat, lng: gps.lng } : {}), language: lang },
+    });
+    await login(r.token, r.user);
+  });
+
+  const googleButton = googleOn ? (
+    <>
+      <Row style={{ gap: 10, marginVertical: 14 }}>
+        <View style={{ flex: 1, height: 1, backgroundColor: colors.rule }} />
+        <Txt size={13} muted>{t('authOr')}</Txt>
+        <View style={{ flex: 1, height: 1, backgroundColor: colors.rule }} />
+      </Row>
+      <Button title={t('authContinueGoogle')} icon="google" variant="secondary" onPress={googleSignIn} disabled={busy} />
+    </>
+  ) : null;
 
   const signIn = () => run(async () => {
     const candidate = identifier.trim();
@@ -297,10 +363,10 @@ export default function Login() {
   return (
     <AuthFrame compact>
       <Header
-        title={mode === 'login' ? t('signIn') : t('newAccount')}
-        sub={mode === 'login' ? t('signInSub') : t('createAccountSub')}
+        title={mode === 'login' ? t('signIn') : google ? t('authGoogleFinish') : t('newAccount')}
+        sub={mode === 'login' ? t('signInSub') : google ? t('authGoogleFinishSub', { email: google.email }) : t('createAccountSub')}
       />
-      <Segmented
+      {google ? null : <Segmented
         value={mode}
         onChange={go}
         options={[
@@ -308,7 +374,7 @@ export default function Login() {
           { value: 'register', label: t('createAccount') },
         ]}
         style={{ marginBottom: 20 }}
-      />
+      />}
 
       {mode === 'login' ? (
         <>
@@ -345,6 +411,7 @@ export default function Login() {
             loading={busy}
             disabled={!identifier.trim() || !password}
           />
+          {googleButton}
           <Button
             title={t('authForgot')}
             icon="lock-question"
@@ -375,29 +442,33 @@ export default function Login() {
             error={errors.username}
           />
           <Input label={t('name')} value={form.name} onChangeText={set('name')} error={errors.name} autoComplete="name" />
-          <Input
-            label={t('email')}
-            value={form.email}
-            onChangeText={set('email')}
-            placeholder={t('emailHint')}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            error={errors.email}
-          />
-          <Input
-            label={t('password')}
-            value={form.password}
-            onChangeText={set('password')}
-            placeholder={t('passwordHint')}
-            secureTextEntry
-            keyboardType="default"
-            autoCapitalize="none"
-            autoComplete="new-password"
-            textContentType="newPassword"
-            error={errors.password}
-          />
+          {google ? null : (
+            <>
+              <Input
+                label={t('email')}
+                value={form.email}
+                onChangeText={set('email')}
+                placeholder={t('emailHint')}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                error={errors.email}
+              />
+              <Input
+                label={t('password')}
+                value={form.password}
+                onChangeText={set('password')}
+                placeholder={t('passwordHint')}
+                secureTextEntry
+                keyboardType="default"
+                autoCapitalize="none"
+                autoComplete="new-password"
+                textContentType="newPassword"
+                error={errors.password}
+              />
+            </>
+          )}
           <Input
             label={t('phone')}
             value={form.phone}
@@ -441,11 +512,12 @@ export default function Login() {
 
           <Button
             title={t('createAccount')}
-            icon="email-fast-outline"
-            onPress={register}
+            icon={google ? 'account-check-outline' : 'email-fast-outline'}
+            onPress={google ? completeGoogle : register}
             loading={busy}
-            disabled={busy || !form.username || !form.name || !form.email || form.password.length < 8}
+            disabled={busy || !form.username || !form.name || (!google && (!form.email || form.password.length < 8))}
           />
+          {google ? null : googleButton}
           <Button
             title={t('haveAccount')}
             icon="login"

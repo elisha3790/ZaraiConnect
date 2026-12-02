@@ -9,3 +9,5 @@ data/
 *.log
 .git/
 .gitignore
+models/*.prev
+reports/*.prev

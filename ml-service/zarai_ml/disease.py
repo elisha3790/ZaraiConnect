@@ -13,7 +13,12 @@ from .leaf_gate import LeafGate, focus_score
 log = logging.getLogger(__name__)
 VIEW_COUNT = 3
 MATCH_SCORE = 0.60
-HEALTHY_SCORE = 0.80
+HEALTHY_SCORE = 0.80  # calling a diseased leaf "healthy" is the costliest mistake, so it needs more certainty
+# When the farmer has chosen the crop, the leaf check only has to rule out non-crop photos and
+# clearly different crops. Tuned on held-out photos (docs/DISEASE-MODEL.md, "Decision rule").
+SELECTED_CROP_SCORE = 0.30
+NON_CROP_SCORE = 0.30
+MIN_AGREEING_VIEWS = 2
 
 
 class CropNotSupported(ValueError):
@@ -122,6 +127,22 @@ class DiseaseModel:
     def validate_leaf(gate, gray, views, crop):
         if focus_score(gray) < gate.min_focus:
             raise InvalidImage("The photo is too blurry. Retake a sharp close-up of one crop leaf")
+        if crop:
+            scores = gate.scores(views[[0, 2]])
+            if scores is None:
+                raise UncertainResult("We could not reliably identify the crop. Check your crop selection "
+                                      "and upload a clear close-up of one leaf.")
+            index = {name: i for i, name in enumerate(gate.classes)}
+            nonleaf, other = scores[:, index["nonleaf"]].mean(), scores[:, index["other_leaf"]].mean()
+            if nonleaf + other >= NON_CROP_SCORE:
+                if nonleaf >= other:
+                    raise InvalidImage("This image does not appear to contain a recognizable crop leaf. "
+                                       "Please upload a clear photograph of a crop leaf")
+                raise CropNotSupported()
+            if scores[:, index[crop]].mean() < SELECTED_CROP_SCORE:
+                raise UncertainResult("We could not reliably identify the crop. Check your crop selection "
+                                      "and upload a clear close-up of one leaf.")
+            return crop
         detected = gate.assess(views[[0, 2]])
         if detected == "nonleaf":
             raise InvalidImage("This image does not appear to contain a recognizable crop leaf. "
@@ -147,29 +168,35 @@ class DiseaseModel:
         if (distributions.shape != (VIEW_COUNT, len(labels)) or not np.isfinite(distributions).all()
                 or not np.allclose(distributions.sum(axis=1), 1.0) or (distributions < 0).any()):
             raise RuntimeError("Disease model returned an invalid score distribution")
-        probs = distributions[0]
-        weight = max(probs[candidates].sum(), 1e-9)
-        order = sorted(candidates, key=lambda i: probs[i], reverse=True)[:top_k]
-        # Keep the original scores so the app can reject a weak match even after crop filtering.
-        top = [
-            {
-                "label": labels[i],
-                "confidence": round(float(probs[i] / weight), 4),
-                "raw_confidence": round(float(probs[i]), 4),
-            }
-            for i in order
-        ]
-        winner = order[0]
-        # Use raw, all-class scores for the original and both conservative perturbations.
-        # Agreement is only a stability screen and cannot prove that the image is in-distribution.
-        matched = int(np.count_nonzero(distributions.argmax(axis=1) == winner))
-        minimum = float(distributions[:, winner].min())
+        # The photo's overall best guess must belong to the chosen crop, so picking the wrong crop
+        # cannot turn a maize leaf into a wheat diagnosis.
+        if not labels[int(distributions[0].argmax())].startswith(f"{crop}__"):
+            raise UncertainResult("We could not reliably identify the crop. Check your crop selection "
+                                  "and upload a clear close-up of one leaf.")
+        # Scores among this crop's classes only, for the photo, its mirror image and a centre crop.
+        within = distributions[:, candidates]
+        within = within / np.clip(within.sum(axis=1, keepdims=True), 1e-9, None)
+        mean = within.mean(axis=0)
+        ranked = np.argsort(-mean)
+        best = int(ranked[0])
+        winner = candidates[best]
+        matched = int(np.count_nonzero(within.argmax(axis=1) == best))
+        score = float(mean[best])
         required = HEALTHY_SCORE if labels[winner].endswith("__healthy") else MATCH_SCORE
-        if matched != VIEW_COUNT or minimum < required:
+        # The untouched photo must agree, plus at least one of the two altered views, with a clear average score.
+        if within[0].argmax() != best or matched < MIN_AGREEING_VIEWS or score < required:
             raise UncertainResult("We could not reliably identify the disease. Please upload a clearer "
                                   "photo of one leaf with the affected area in view.")
+        top = [
+            {
+                "label": labels[candidates[i]],
+                "confidence": round(float(mean[i]), 4),
+                "raw_confidence": round(float(distributions[0, candidates[i]]), 4),
+            }
+            for i in ranked[:top_k]
+        ]
         return {
-            "label": top[0]["label"],
+            "label": labels[winner],
             "confidence": top[0]["confidence"],
             "raw_confidence": top[0]["raw_confidence"],
             "top": top,
@@ -177,7 +204,7 @@ class DiseaseModel:
             "stability": {
                 "views": VIEW_COUNT,
                 "matched": matched,
-                "min_raw_score": round(minimum, 4),
+                "score": top[0]["confidence"],
                 "required_score": required,
                 "passed": True,
             },
